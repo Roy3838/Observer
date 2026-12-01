@@ -3,7 +3,7 @@
 import React, { useState, useCallback } from 'react';
 import {
   Loader2, Zap, ExternalLink,
-  Check, X, Sparkles, User, RotateCcw, Building2, Users
+  Check, X, Sparkles, RotateCcw, Building2, Users
 } from 'lucide-react';
 import { CreditInfoButton } from './CreditVisualization';
 import { InfoTooltip } from './InfoTooltip';
@@ -51,34 +51,23 @@ interface FeatureGroup {
 
 const featureGroups: FeatureGroup[] = [
   {
-    group: 'Core — Free Forever',
+    group: 'Core Features',
     rows: [
-      { label: 'Local Models',             free: true,       plus: true,       pro: true,        max: true },
-      { label: 'Logging & Recording',      free: true,       plus: true,       pro: true,        max: true },
+      { label: 'Local Models, Logging & Recording', free: true, plus: true, pro: true, max: true },
       { label: 'Discord, Telegram, Email & Pushover', free: true, plus: true, pro: true, max: true },
     ],
   },
   {
-    group: 'Cloud inference',
+    group: 'Cloud Features',
     rows: [
-      { label: 'Observer', sparkle: true, free: '3 agents/day', plus: '3 agents/day', pro: true, max: true,
+      { label: 'Observer', sparkle: true, free: 'Limited', plus: 'Limited', pro: 'Unlimited', max: 'Unlimited',
         info: {
           free: 'Building a micro-agent takes ~15 messages with Observer on average, and the free tier gives you 45/day, about 3 full builds. Plenty to design and iterate.',
           plus: 'Building a micro-agent takes ~15 messages with Observer on average, and the Plus tier gives you 45/day, about 3 full builds. Plenty to design and iterate.',
         } },
+      { label: 'SMS & WhatsApp Messages',    free: false, plus: false, pro: true, max: true },
+      { label: 'Phone Calls',                free: false, plus: false, pro: true, max: true },
       { label: 'Cloud Monitoring',         free: '30 min/day · 10 hr/mo', plus: '4 hr/day · 40 hr/mo', pro: '12 hr/day · 100 hr/mo', max: '24 hr/day · 270 hr/mo', creditInfo: { free: 60, plus: 480, pro: 1440, max: 2880 }, monthlyCreditInfo: { free: 1200, plus: 4800, pro: 12000, max: 32400 } },
-    ],
-  },
-  {
-    group: 'Notifications',
-    rows: [
-      { label: 'SMS, Phone & WhatsApp',      free: false, plus: false, pro: true, max: true },
-    ],
-  },
-  {
-    group: 'Support',
-    rows: [
-      { label: 'Support', free: 'Limited', plus: 'Limited', pro: 'Better', max: 'Priority' },
     ],
   },
 ];
@@ -98,13 +87,9 @@ const renderCell = (value: boolean | string, dailyCredits?: number, tierName?: s
   }
   if (value === false) return <CrossMark />;
   const text = (
-    <span className="flex flex-col items-center leading-tight">
+    <span className={`flex flex-col items-center leading-tight ${value === 'Limited' ? 'text-gray-400 dark:text-gray-500' : ''}`}>
       {value.split(' · ').map((line, i) => (
-        <span key={i}>
-          {line.includes('agents')
-            ? <>{line.split('agents')[0]}<User className="inline h-4 w-4 align-text-bottom" aria-label="agents" />{line.split('agents')[1]}</>
-            : line}
-        </span>
+        <span key={i}>{line}</span>
       ))}
     </span>
   );
