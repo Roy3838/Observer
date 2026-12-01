@@ -61,7 +61,7 @@ const featureGroups: FeatureGroup[] = [
   {
     group: 'Cloud inference',
     rows: [
-      { label: 'Micro-Agent Builder', sparkle: true, free: '3 agents/day', plus: '3 agents/day', pro: true, max: true,
+      { label: 'Observer', sparkle: true, free: '3 agents/day', plus: '3 agents/day', pro: true, max: true,
         info: {
           free: 'Building a micro-agent takes ~15 messages with Observer on average, and the free tier gives you 45/day, about 3 full builds. Plenty to design and iterate.',
           plus: 'Building a micro-agent takes ~15 messages with Observer on average, and the Plus tier gives you 45/day, about 3 full builds. Plenty to design and iterate.',

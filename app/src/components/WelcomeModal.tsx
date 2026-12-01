@@ -283,7 +283,7 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({ isOpen, onClose, onV
                   <div className="my-4 h-px bg-zinc-100 dark:bg-zinc-800" />
 
                   <ul className="space-y-3">
-                    {feature('Extended agent use', null)}
+                    {feature('Unlimited Observer use', null)}
                     {feature('12 hr/day, 100 hr/mo', 'of cloud monitoring',
                       <CreditInfoButton dailyCredits={1440} monthlyCredits={12000} tierName="Pro tier" className="ml-1 align-middle" />)}
                     {feature('SMS, phone call & WhatsApp', 'alerts')}
