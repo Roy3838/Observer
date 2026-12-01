@@ -12,6 +12,7 @@
 
 import type { TokenProvider } from '@utils/main_loop';
 import { Logger } from '@utils/logging';
+import { SensorSettings } from '@utils/settings';
 
 const API_HOST = 'https://api.observer-ai.com';
 
@@ -32,6 +33,35 @@ export const REMOTE_LINKED_EVENT = 'observer:remote-linked';
 
 export function notifyRemoteLinked(): void {
   window.dispatchEvent(new Event(REMOTE_LINKED_EVENT));
+}
+
+/** Fired when a mirror is turned off outside useRemoteControl (the MCP's ask_user_info), so
+ *  it stops listening and mirroring to that phone/chat. */
+export const MIRROR_CHANGED_EVENT = 'observer:mirror-changed';
+
+const MIRROR_OFF_TEXT =
+  "Mirroring is off. Your agents' alerts still come here, but this chat doesn't, and I won't " +
+  'message you if Observer stops. You can turn it back on from Observer.';
+
+/**
+ * Turn a phone/chat's mirror off: disarm its dead-man's switch first (the silence that follows
+ * isn't an alarm), then store 'off'. With `confirm`, the phone/chat is told first, since it
+ * won't see the rest of the conversation: that's how a request from the phone gets its answer.
+ */
+export async function turnOffMirror(channel: RemoteChannel, getToken: TokenProvider, confirm = false): Promise<void> {
+  const code = channel === 'telegram' ? SensorSettings.getTelegramCode() : SensorSettings.getWhitelistCode();
+  if (code && SensorSettings.getMirror(channel) === 'on') {
+    const session = { [channel]: code };
+    if (confirm) {
+      await sendToPhone(session, { turnId: `mirror-off-${Date.now()}`, text: MIRROR_OFF_TEXT, done: true }, getToken)
+        .catch(error => Logger.warn('MCP', `Mirror-off confirmation to ${channel} failed: ${error instanceof Error ? error.message : String(error)}`));
+    }
+    // Not awaited, like the switch always did: the listener stops right after, and nothing
+    // re-arms once it has.
+    disarmDeadman(session, getToken);
+  }
+  SensorSettings.setMirror(channel, false);
+  window.dispatchEvent(new Event(MIRROR_CHANGED_EVENT));
 }
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
@@ -143,7 +173,9 @@ export const CHANNEL_NAME: Record<RemoteChannel, string> = {
 export function remotePrompt(message: RemoteMessage): string {
   return (
     `[Sent from the user's phone via ${CHANNEL_NAME[message.channel]}. They are away from the computer: ` +
-    `keep the answer short, and ask for anything you need in chat instead of calling ask_user_info.]\n\n` +
+    `keep the answer short, and ask for anything you need in chat instead of calling ask_user_info. ` +
+    `Exception: if they want this chat to stop coming to their phone, call ask_user_info kind='method' ` +
+    `mirror=false channel='${message.channel}'. It turns it off at once and tells the phone itself.]\n\n` +
     message.text
   );
 }

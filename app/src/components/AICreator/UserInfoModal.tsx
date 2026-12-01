@@ -14,7 +14,11 @@
 //                     permission now, from a tap, instead of when the agent first fires.
 //                     A code paired on WhatsApp/Telegram then asks, once: mirror this
 //                     conversation (chat from the phone, and get told if monitoring stops), or
-//                     alerts only.
+//                     alerts only. With `mirror` the MCP asks again, to let the user change it:
+//                     only WhatsApp and Telegram are offered, and the user's tap is what sets it.
+//                     A dead phone code (disconnected, or replaced from another browser) is
+//                     swapped for a fresh one before its QR shows, so the value returned may be
+//                     a new code: the MCP updates its agents with it.
 //   model           — local or cloud.
 //   lock_phone      — a button that asks for the permission lockPhone() needs (Screen Time on
 //                     iOS, "Display over other apps" on Android). The agent runs in the
@@ -31,7 +35,7 @@ import {
 import { FaWhatsapp, FaTelegramPlane } from 'react-icons/fa';
 import WhitelistQR from '@components/whitelist/WhitelistQR';
 import TelegramQR from '@components/whitelist/TelegramQR';
-import { useWhitelistPolling, useTelegramStatus, checkNumber } from '@components/whitelist/shared';
+import { usePhonePairing, useTelegramStatus, checkNumber } from '@components/whitelist/shared';
 import { useAuth } from '@contexts/AuthContext';
 import { SensorSettings } from '@utils/settings';
 import { isDesktop, isIOS } from '@utils/platform';
@@ -353,13 +357,15 @@ const MethodModal: React.FC<UserInfoModalProps> = ({ req, onResolve, remote }) =
   const [value, setValue] = useState('');
   const [asking, setAsking] = useState<RemoteChannel | null>(null);
 
-  const resolve = useCallback((m: NotifyMethod, v: string) => onResolve(req.requestId, { value: v, method: m }), [onResolve, req.requestId]);
+  const resolve = useCallback((m: NotifyMethod, v: string, mirror?: boolean) =>
+    onResolve(req.requestId, { value: v, method: m, mirror }), [onResolve, req.requestId]);
   const skip = () => onResolve(req.requestId, { value: '', skipped: true });
 
-  /** The pairing to ask about: one that can mirror, and that the user hasn't answered for. */
+  /** The pairing to ask about: one that can mirror, and that the user hasn't answered for
+   *  (or any, when the MCP asked to let them change it). */
   const unanswered = (m: NotifyMethod, code: string): RemoteChannel | null => {
     const channel = remote ? mirrorChannel(m, code) : null;
-    return channel && SensorSettings.getMirror(channel) === null ? channel : null;
+    return channel && (req.mirror || SensorSettings.getMirror(channel) === null) ? channel : null;
   };
   const connected = (v: string) => {
     setValue(v);
@@ -387,10 +393,14 @@ const MethodModal: React.FC<UserInfoModalProps> = ({ req, onResolve, remote }) =
     setPhase('checking');
   };
 
-  const finish = (m: NotifyMethod, mirror = false) => {
-    if (asking) remote?.setMirror(asking, mirror);
-    resolve(m, value);
+  /** Closing without a choice keeps the current answer ('alerts only' if there was none). */
+  const finish = (m: NotifyMethod, choice?: boolean) => {
+    if (!asking) return resolve(m, value);
+    const mirror = choice ?? SensorSettings.getMirror(asking) === 'on';
+    remote?.setMirror(asking, mirror);
+    resolve(m, value, req.mirror ? mirror : undefined);
   };
+  const current = asking ? SensorSettings.getMirror(asking) : null;
   const choosePick = () => { setMethod(null); setPhase('pick'); };
 
   // A channel the user named, being checked: just the pill. Most returning users see nothing else.
@@ -399,10 +409,17 @@ const MethodModal: React.FC<UserInfoModalProps> = ({ req, onResolve, remote }) =
   const back = !req.method && phase !== 'pick' && phase !== 'done' ? () => { setMethod(null); setPhase('pick'); } : undefined;
 
   if (phase === 'pick' || !method) {
-    const options = (Object.keys(METHODS) as NotifyMethod[]).filter(m => m !== 'system' || isDesktop());
+    const options = req.mirror
+      ? (['whatsapp', 'telegram'] as NotifyMethod[])
+      : (Object.keys(METHODS) as NotifyMethod[]).filter(m => m !== 'system' || isDesktop());
     return (
-      <Sheet icon={<Bell className="h-6 w-6" />} title="How should I tell you?" subtitle={req.reason ?? 'Pick where the alert goes. You can change it later.'} onClose={skip}>
-        <div className="grid grid-cols-3 gap-2">
+      <Sheet
+        icon={<Bell className="h-6 w-6" />}
+        title={req.mirror ? 'Follow this chat from your phone' : 'How should I tell you?'}
+        subtitle={req.reason ?? (req.mirror ? 'Pick the app to mirror it to.' : 'Pick where the alert goes. You can change it later.')}
+        onClose={skip}
+      >
+        <div className={`grid gap-2 ${options.length < 3 ? 'grid-cols-2' : 'grid-cols-3'}`}>
           {options.map(m => (
             <button
               key={m}
@@ -432,9 +449,15 @@ const MethodModal: React.FC<UserInfoModalProps> = ({ req, onResolve, remote }) =
             <button
               key={title}
               onClick={() => finish(method, mirror)}
-              className="w-full p-4 rounded-2xl ring-1 ring-zinc-200 dark:ring-zinc-800 text-left hover:ring-zinc-900 dark:hover:ring-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 transition-all"
+              aria-pressed={current !== null && (current === 'on') === mirror}
+              className={`w-full p-4 rounded-2xl ring-1 text-left hover:ring-zinc-900 dark:hover:ring-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 transition-all ${
+                current !== null && (current === 'on') === mirror ? 'ring-zinc-900 dark:ring-zinc-200' : 'ring-zinc-200 dark:ring-zinc-800'
+              }`}
             >
-              <span className="block text-sm font-medium">{title}</span>
+              <span className="flex items-center justify-between gap-2 text-sm font-medium">
+                {title}
+                {current !== null && (current === 'on') === mirror && <span className="text-[11px] font-normal text-zinc-500 dark:text-zinc-400">Current</span>}
+              </span>
               <span className="block mt-0.5 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">{detail}</span>
             </button>
           ))}
@@ -451,31 +474,44 @@ const MethodModal: React.FC<UserInfoModalProps> = ({ req, onResolve, remote }) =
   );
 };
 
-/** QR for the user's code; texting / messaging it connects the phone. Polls until it does. */
+/** QR for the user's code; texting / messaging it connects the phone. Polls until it does. A call
+ *  can pair either way, so it lets the user pick; each pairing has its own code. */
 const PhoneSetup: React.FC<{ method: PhoneMethod; getToken: () => Promise<string | undefined>; onConnected: (code: string) => void }> = ({ method, getToken, onConnected }) => {
-  const [code, setCode] = useState(() => SensorSettings.defaultPhoneCode(method));
-  const pairing = SensorSettings.pairingChannelFor(code, method);
-  const { allWhitelisted } = useWhitelistPolling([{ number: code, isWhitelisted: false }], getToken, method, true);
-
-  useEffect(() => { if (allWhitelisted) onConnected(code); }, [allWhitelisted, code, onConnected]);
+  const [pairing, setPairing] = useState<PhoneChannel>(() =>
+    SensorSettings.pairingChannelFor(SensorSettings.defaultPhoneCode(method), method));
 
   return (
     <div className="flex flex-col items-center gap-5">
       {method === 'voice' && (
         <Segmented
           value={pairing}
-          onChange={c => setCode(SensorSettings.ensurePhoneCode(c))}
+          onChange={setPairing}
           options={[['whatsapp', 'WhatsApp', <FaWhatsapp key="w" className="h-3.5 w-3.5" />], ['sms', 'SMS', <MessageSquare key="s" className="h-3.5 w-3.5" />]]}
         />
       )}
+      <PhonePairingQR key={pairing} pairing={pairing} method={method} getToken={getToken} onConnected={onConnected} />
+    </div>
+  );
+};
+
+/** One pairing's QR. Waits for the code's first check, so a dead code is never shown: it's
+ *  replaced by a fresh one first. */
+const PhonePairingQR: React.FC<{ pairing: PhoneChannel; method: PhoneMethod; getToken: () => Promise<string | undefined>; onConnected: (code: string) => void }> = ({ pairing, method, getToken, onConnected }) => {
+  const { code, state, ready, rotate } = usePhonePairing(pairing, getToken, { create: true, check: method });
+
+  useEffect(() => { if (ready && code) onConnected(code); }, [ready, code, onConnected]);
+
+  if (state === 'checking' || !code) return <Spinner label="Getting your code…" />;
+  return (
+    <>
       <div className="w-full rounded-3xl bg-zinc-50 dark:bg-zinc-800/50 p-5">
         <WhitelistQR code={code} channel={pairing} />
       </div>
       <Waiting>Waiting for your message — this continues on its own</Waiting>
-      <TextButton onClick={() => setCode(SensorSettings.rotatePhoneCode(pairing))}>
+      <TextButton onClick={rotate}>
         <RefreshCw className="h-3 w-3" /> Can't connect? Use a new code
       </TextButton>
-    </div>
+    </>
   );
 };
 

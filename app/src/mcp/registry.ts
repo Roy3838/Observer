@@ -37,7 +37,7 @@ import { isDesktop, isMobile } from '@utils/platform';
 import { getPhoneLockStatus, phoneLockPermissionName, browserNotifyReady } from '@utils/handlers/utils';
 import { SensorSettings } from '@utils/settings';
 import { normalizeWhitelistCode } from '@utils/whitelistCode';
-import { fetchStatus } from './remote';
+import { fetchStatus, turnOffMirror, type RemoteChannel } from './remote';
 import { CLASSIFICATION_PARAM, parseClassification } from './ontology/schema';
 import { checkAgent, formatRejection, formatWarnings } from './ontology/check';
 
@@ -614,7 +614,7 @@ export const TOOLS: ToolDefinition[] = [
   },
   {
     name: 'ask_user_info',
-    description: "Ask the user for something only they can give, via a modal. This BLOCKS until they answer. Never ask for these in chat, and never narrate the modal: they can see it. kind='screen' / kind='camera': ONLY after capture_screen / capture_camera failed; the modal's button opens the share picker / camera permission (a click is what browsers like Safari require) and returns the same frame those tools return. kind='method': how the agent tells the user; pass `channel` when the user already named one (e.g. 'send me a WhatsApp' → channel='whatsapp'), omit it to let them pick. It returns {channel, value}: value is what the agent code passes to that channel's tool, already connected and verified (the user's 4-word code for whatsapp/sms/voice/telegram, their email, webhook or Pushover key; '' for browser and system). For browser and system the modal pushes a test notification so the browser / OS asks for permission now and the user confirms they saw it; call it before start_agent for any agent that uses notify() or system_notify(). A returning user with a working connection is not shown anything. kind='model' (`model`: 'onejev' for a decision model, 'default' for an LLM): local or cloud; returns {choice:'local'} (call download_model with that `model` next) or {choice:'cloud'}. Ask it LAST, right before download_model. Omit `model` to ask only local vs cloud before you know which model fits (a Scout on the phone); pick download_model's `model` once you've seen the frame. kind='lock_phone' (mobile app only): the permission lockPhone() needs; call it before start_agent for any agent that uses lockPhone(). Its button opens the Screen Time / \"Display over other apps\" prompt and it returns {authorized:true}; if the permission is already granted the user sees nothing. If the result is {skipped:true}, the user declined: ask them about it in chat instead of calling this again. kind='background' (mobile app only): a button that opens Observer's status window (Picture-in-Picture), which keeps Observer running while the user is in another app; call it before telling the user to leave Observer. Returns {active:true}, at once if the window is already open.",
+    description: "Ask the user for something only they can give, via a modal. This BLOCKS until they answer. Never ask for these in chat, and never narrate the modal: they can see it. kind='screen' / kind='camera': ONLY after capture_screen / capture_camera failed; the modal's button opens the share picker / camera permission (a click is what browsers like Safari require) and returns the same frame those tools return. kind='method': how the agent tells the user; pass `channel` when the user already named one (e.g. 'send me a WhatsApp' → channel='whatsapp'), omit it to let them pick. It returns {channel, value}: value is what the agent code passes to that channel's tool, already connected and verified (the user's 4-word code for whatsapp/sms/voice/telegram, their email, webhook or Pushover key; '' for browser and system). A code the phone disconnected (or replaced from another browser) is swapped for a fresh one during setup, so the value can differ from the code existing agents use: edit_agent those with the new one. `mirror: true` (channel 'whatsapp', 'telegram' or omitted): the user wants to follow or chat with this conversation from their phone. The modal pairs it if needed and lets the user pick 'mirror' or 'alerts only' (you can't turn it on yourself), and the result adds {mirror: 'on' | 'off'}. `mirror: false`: the user asked to stop this chat going to their phone; it turns it off at once with no modal (channel omitted: every mirrored one) and sends the phone a confirmation itself. For browser and system the modal pushes a test notification so the browser / OS asks for permission now and the user confirms they saw it; call it before start_agent for any agent that uses notify() or system_notify(). A returning user with a working connection is not shown anything. kind='model' (`model`: 'onejev' for a decision model, 'default' for an LLM): local or cloud; returns {choice:'local'} (call download_model with that `model` next) or {choice:'cloud'}. Ask it LAST, right before download_model. Omit `model` to ask only local vs cloud before you know which model fits (a Scout on the phone); pick download_model's `model` once you've seen the frame. kind='lock_phone' (mobile app only): the permission lockPhone() needs; call it before start_agent for any agent that uses lockPhone(). Its button opens the Screen Time / \"Display over other apps\" prompt and it returns {authorized:true}; if the permission is already granted the user sees nothing. If the result is {skipped:true}, the user declined: ask them about it in chat instead of calling this again. kind='background' (mobile app only): a button that opens Observer's status window (Picture-in-Picture), which keeps Observer running while the user is in another app; call it before telling the user to leave Observer. Returns {active:true}, at once if the window is already open.",
     parameters: {
       type: 'object',
       properties: {
@@ -627,6 +627,10 @@ export const TOOLS: ToolDefinition[] = [
           type: 'string',
           enum: NOTIFY_METHODS,
           description: "Only for kind='method': the channel the user already asked for. browser → notify(), system → system_notify() (desktop app), whatsapp → sendWhatsapp, sms → sendSms, voice → call, telegram → sendTelegram, email → sendEmail, discord → sendDiscord, pushover → sendPushover. Omit to show the picker.",
+        },
+        mirror: {
+          type: 'boolean',
+          description: "Only for kind='method'. true: let the user choose, in the modal, whether their WhatsApp/Telegram mirrors this conversation (follow and reply from the phone, and get told if monitoring stops) or gets alerts only. false: the user asked to stop it; turns the mirror off at once, no modal. channel must be 'whatsapp', 'telegram' or omitted.",
         },
         model: {
           type: 'string',
@@ -664,6 +668,25 @@ export const TOOLS: ToolDefinition[] = [
         kind = 'method';
       }
       if (method === 'system' && !isDesktop()) method = 'browser';
+      const mirror = kind === 'method' && args.mirror === true;
+      if (kind === 'method' && typeof args.mirror === 'boolean' && method && method !== 'whatsapp' && method !== 'telegram') {
+        return { error: `Only WhatsApp and Telegram can mirror the conversation, not ${method}. Call ask_user_info kind='method' with mirror and channel='whatsapp', 'telegram', or no channel.` };
+      }
+
+      // Turning a mirror off needs no modal: the user asked, often from that very phone.
+      if (kind === 'method' && args.mirror === false) {
+        const channels = method ? [method as RemoteChannel]
+          : (['whatsapp', 'telegram'] as RemoteChannel[]).filter(c => SensorSettings.getMirror(c) === 'on');
+        await Promise.all(channels.map(c => turnOffMirror(c, ctx.getToken ?? (async () => undefined), true)));
+        return {
+          data: {
+            kind, mirror: 'off', channels,
+            note: channels.length
+              ? "Done: the phone/chat was told it now gets only agents' alerts, not this chat, and won't be told if Observer stops. Your reply won't reach it; confirm in one line here."
+              : 'Nothing was mirrored, so nothing changed.',
+          },
+        };
+      }
 
       // The status window: only ask when it isn't open yet. The video is set up now so the
       // modal's tap can open it straight away (PiP needs a user gesture).
@@ -683,7 +706,7 @@ export const TOOLS: ToolDefinition[] = [
       }
 
       // Nothing to ask: no modal at all (the e2e suite, which can't answer one, relies on this).
-      if (kind === 'method' && ((method === 'system' && SensorSettings.getSystemNotifyConfirmed())
+      if (kind === 'method' && !mirror && ((method === 'system' && SensorSettings.getSystemNotifyConfirmed())
         || (method === 'browser' && browserNotifyReady()))) {
         return { data: { kind, channel: method, value: '', use: METHOD_USAGE[method]('') } };
       }
@@ -694,6 +717,7 @@ export const TOOLS: ToolDefinition[] = [
           requestId: `info_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
           kind,
           method: kind === 'method' ? method : undefined,
+          mirror: mirror || undefined,
           model: kind === 'model' && (args.model === 'onejev' || args.model === 'default') ? args.model : undefined,
           reason: typeof args.reason === 'string' ? args.reason : undefined,
         });
@@ -727,7 +751,12 @@ export const TOOLS: ToolDefinition[] = [
 
       const channel = response.method;
       if (!channel) return { data: { kind, skipped: true } };
-      return { data: { kind, channel, value: response.value, use: METHOD_USAGE[channel](response.value) } };
+      return {
+        data: {
+          kind, channel, value: response.value, use: METHOD_USAGE[channel](response.value),
+          ...(response.mirror === undefined ? {} : { mirror: response.mirror ? 'on' : 'off' }),
+        },
+      };
     },
   },
   {

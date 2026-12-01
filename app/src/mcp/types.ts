@@ -122,6 +122,9 @@ export interface UserInfoRequest {
   kind: UserInfoRequestKind;
   /** For `method`: the channel the user already named; skips the picker. */
   method?: NotifyMethod;
+  /** For `method`: let the user choose whether that WhatsApp/Telegram mirrors the conversation,
+   *  even if they answered before. Only WhatsApp and Telegram are offered. */
+  mirror?: boolean;
   /** For `model`: which local model the download would fetch. */
   model?: LocalModelChoice;
   /** For legacy `phone`: which tool the code is for. 'whatsapp' also requires WhatsApp's 24h window. */
@@ -139,6 +142,8 @@ export interface UserInfoResponse {
   skipped?: boolean;
   /** For `method`: the channel chosen; `value` is its code / address ('' for browser, system). */
   method?: NotifyMethod;
+  /** For `method` with `mirror`: whether that phone/chat now mirrors the conversation. */
+  mirror?: boolean;
   /** For `screen` / `camera`: the capture result, returned to the MCP as-is. */
   capture?: ToolResult;
 }

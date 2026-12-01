@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { Eye, EyeOff, Copy, Check, QrCode, RefreshCw, Pencil, CheckCircle2, XCircle } from 'lucide-react';
 import { useAuth } from '@contexts/AuthContext';
 import { SensorSettings } from '@utils/settings';
-import { useTelegramStatus, useWhitelistPolling } from '@components/whitelist/shared';
+import { usePhonePairing, useTelegramStatus } from '@components/whitelist/shared';
 import WhitelistQR from '@components/whitelist/WhitelistQR';
 import TelegramQR from '@components/whitelist/TelegramQR';
 import Switch from './Switch';
@@ -180,15 +180,11 @@ const UserInfoCard: React.FC = () => {
   const { getAccessToken, isAuthenticated, login } = useAuth();
   const { remote } = useMCPContext();
 
-  // SMS and WhatsApp: tied to the account, so they need sign-in. The whitelist poll also
-  // claims each code and keeps its pairing window open while this card is visible.
-  const [smsCode, setSmsCode] = useState<string | null>(SensorSettings.getPhoneCode('sms'));
-  const smsEntries = smsCode ? [{ number: smsCode, isWhitelisted: false }] : [];
-  const { allWhitelisted: smsConnected } = useWhitelistPolling(smsEntries, getAccessToken, 'sms', !!smsCode && isAuthenticated);
-
-  const [waCode, setWaCode] = useState<string | null>(SensorSettings.getWhitelistCode());
-  const waEntries = waCode ? [{ number: waCode, isWhitelisted: false }] : [];
-  const { allWhitelisted: waConnected } = useWhitelistPolling(waEntries, getAccessToken, undefined, !!waCode && isAuthenticated);
+  // SMS and WhatsApp: tied to the account, so they need sign-in. The poll also claims each
+  // code, keeps its pairing window open while this card is visible, and swaps a dead code
+  // (disconnected from the phone, or replaced by a newer one) for a fresh one.
+  const sms = usePhonePairing('sms', getAccessToken, { enabled: isAuthenticated, check: 'sms' });
+  const wa = usePhonePairing('whatsapp', getAccessToken, { enabled: isAuthenticated });
 
   // Telegram: its own code, no account needed.
   const telegram = useTelegramStatus();
@@ -198,14 +194,14 @@ const UserInfoCard: React.FC = () => {
       <CodeRow
         title="SMS code"
         description="Text it to Observer for SMS and call alerts."
-        code={isAuthenticated ? smsCode : null}
-        connected={smsConnected}
+        code={isAuthenticated ? sms.code : null}
+        connected={sms.ready}
         qr={code => <WhitelistQR code={code} channel="sms" />}
         rotateConfirm={ROTATE_CONFIRM}
-        onRotate={() => setSmsCode(SensorSettings.rotatePhoneCode('sms'))}
+        onRotate={sms.rotate}
         setup={isAuthenticated ? (
           <button
-            onClick={() => setSmsCode(SensorSettings.ensurePhoneCode('sms'))}
+            onClick={sms.setup}
             className="mt-3 px-4 py-2 bg-purple-600 text-white text-sm font-medium rounded-lg hover:bg-purple-700"
           >
             Set up SMS
@@ -223,16 +219,16 @@ const UserInfoCard: React.FC = () => {
       <CodeRow
         title="WhatsApp code"
         description="Link it on WhatsApp for WhatsApp and call alerts, and to chat with Observer."
-        code={isAuthenticated ? waCode : null}
-        connected={waConnected}
+        code={isAuthenticated ? wa.code : null}
+        connected={wa.ready}
         name={remote.status.whatsapp?.name}
         mirror="whatsapp"
         qr={code => <WhitelistQR code={code} channel="whatsapp" />}
         rotateConfirm={ROTATE_CONFIRM}
-        onRotate={() => setWaCode(SensorSettings.rotateWhitelistCode())}
+        onRotate={wa.rotate}
         setup={isAuthenticated ? (
           <button
-            onClick={() => setWaCode(SensorSettings.ensureWhitelistCode())}
+            onClick={wa.setup}
             className="mt-3 px-4 py-2 bg-purple-600 text-white text-sm font-medium rounded-lg hover:bg-purple-700"
           >
             Set up WhatsApp

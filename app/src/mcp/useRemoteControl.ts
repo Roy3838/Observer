@@ -18,7 +18,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TokenProvider } from '@utils/main_loop';
 import { Logger } from '@utils/logging';
 import { SensorSettings } from '@utils/settings';
-import { CHANNEL_NAME, disarmDeadman, listenInbox, parseRemotePrompt, type PhoneItem, remotePrompt, REMOTE_LINKED_EVENT, type RemoteChannel, type RemoteMessage, type RemoteSessions, type RemoteStatus, sendToPhone, tryFetchStatus } from './remote';
+import { CHANNEL_NAME, listenInbox, MIRROR_CHANGED_EVENT, turnOffMirror, parseRemotePrompt, type PhoneItem, remotePrompt, REMOTE_LINKED_EVENT, type RemoteChannel, type RemoteMessage, type RemoteSessions, type RemoteStatus, sendToPhone, tryFetchStatus } from './remote';
 import { parseAgentPrompt } from './agentWake';
 import { TOOL_IMAGES_TEXT } from './runner';
 import type { WireMessage } from './types';
@@ -87,8 +87,6 @@ export function useRemoteControl(
   }));
   const [status, setStatus] = useState<Record<RemoteChannel, RemoteStatus | null>>({ whatsapp: null, telegram: null });
   const [linked, setLinked] = useState<RemoteSessions>({});
-  const linkedRef = useRef(linked);
-  linkedRef.current = linked;
   // The one gate: linked and mirrored. As JSON so the listener only restarts on a real change.
   const sessionKey = JSON.stringify(Object.fromEntries(
     CHANNELS.filter(c => linked[c] && mirror[c]).map(c => [c, linked[c]]),
@@ -99,13 +97,24 @@ export function useRemoteControl(
   const [lastMessageAt, setLastMessageAt] = useState<number | null>(null);
 
   const setMirror = useCallback((channel: RemoteChannel, on: boolean) => {
-    const code = linkedRef.current[channel];
-    if (!on && code && SensorSettings.getMirror(channel) === 'on') {
-      // Its polls are about to stop for good: disarm first, or the silence reads as an alarm.
-      disarmDeadman({ [channel]: code }, () => getTokenRef.current());
+    // Off: its polls are about to stop for good, so turnOffMirror disarms first, or the
+    // silence reads as an alarm. It fires MIRROR_CHANGED_EVENT, picked up below.
+    if (!on) {
+      turnOffMirror(channel, () => getTokenRef.current());
+      return;
     }
     SensorSettings.setMirror(channel, on);
     setMirrorState(prev => ({ ...prev, [channel]: on }));
+  }, []);
+
+  // A mirror turned off elsewhere (the MCP's ask_user_info mirror=false), already disarmed.
+  useEffect(() => {
+    const sync = () => setMirrorState({
+      whatsapp: SensorSettings.getMirror('whatsapp') === 'on',
+      telegram: SensorSettings.getMirror('telegram') === 'on',
+    });
+    window.addEventListener(MIRROR_CHANGED_EVENT, sync);
+    return () => window.removeEventListener(MIRROR_CHANGED_EVENT, sync);
   }, []);
 
   // Only mirrored phones/chats are polled, all in one request: most tabs have none and so hold
