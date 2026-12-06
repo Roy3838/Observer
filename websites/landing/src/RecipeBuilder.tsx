@@ -18,7 +18,7 @@ interface ActionOption extends WheelOption {
   actionFragment: string;
 }
 
-// The Whens are the ground truth's shown pairs (app/src/utils/groundTruth.ts, via
+// The Whens are the ground truth's shown pairs (dataset/groundTruth.ts, via
 // scripts/sync-showcase.mjs), in its order: the same list the e2e suite tests and the showcase spins.
 const TRIGGERS: TriggerOption[] = (data.items as { id: string; file: string; when: string }[]).map(u => ({
   id: u.id,

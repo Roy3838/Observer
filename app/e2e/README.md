@@ -1,6 +1,6 @@
 # MCP end-to-end suite
 
-A black-box test of the MCP against the **ground truth**, `src/utils/groundTruth.ts`: everything Observer is for, as **When … then …** pairs, each with a demo page. The MCP gets one prompt, always `When ${when}, then ${then}.`, and the suite judges only what the agent it built does: **when** it notifies the user, or what it logs, counts or clips, and when. It never checks which model, tools or channel the MCP picks.
+A black-box test of the MCP against the **ground truth**, `dataset/groundTruth.ts`: everything Observer is for, as **When … then …** pairs, each with a demo page. The MCP gets one prompt, always `When ${when}, then ${then}.`, and the suite judges only what the agent it built does: **when** it notifies the user, or what it logs, counts or clips, and when. It never checks which model, tools or channel the MCP picks.
 
 The same list drives the landing page's When / Then wheels and the app's tutorial and Recipe Wheel, so a use case added there is tested, shown and offered at once. Use cases with `expect` are judged on timing (`pnpm e2e`, below); the rest by their check in `patterns.ts` (`pnpm e2e:patterns`).
 
@@ -40,7 +40,7 @@ caffeinate -dimsu pnpm e2e # unattended on a Mac: no sleep (keep it on power, li
 3. Check it by hand: `demos/my_demo.html?outcome=fail&autostart=10000` ends after 10 s.
    Keep everything local so runs don't depend on the network: fonts the demos share are in `demos/fonts/` (Google Sans, Roboto, Geist, Material Symbols, YouTube Sans…), a demo's own images in `demos/<name>_assets/`. Use the real site's look and copy wherever possible; that's what the agent will see.
    A demo can also be a wait for an event (a reply, your turn in a queue). Give it the endings a real one has (`?outcome=late` in `ubereats_tracking.html`) and name them in the use case's `outcomes`.
-4. Add its use cases to `src/utils/groundTruth.ts`: a `when` and a `then`, and for an alert an `expect` for every outcome (`then: NOTIFY`: the suite can't fill the `ask_user_info` modal, so alerts it tests are browser notifications). A use case without `expect` needs a check in `patterns.ts` under its id.
+4. Add its use cases to `dataset/groundTruth.ts`: a `when` and a `then`, and for an alert an `expect` for every outcome (`then: NOTIFY`: the suite can't fill the `ask_user_info` modal, so alerts it tests are browser notifications). A use case without `expect` needs a check in `patterns.ts` under its id.
 5. Add its one shown pair to `GROUND_TRUTH` with `show` (and the `channel` the landing page shows for an alert); that pair is on the landing page's wheels and in the app's tutorial and Recipe Wheel. Other shapes the suite runs on it go in `TEST_CASES` (never rewordings of the shown pair). `websites/landing` fails to build if a demo has none.
 
 Native apps sit on a real-looking desktop: `desktop_assets/macos.js` (menu bar with battery and clock, dock, windows, notification banners; `Mac.mount()`, `Mac.setBattery()`, `Mac.notify()`) and `desktop_assets/ubuntu.js` (GNOME top bar and dock). `macos_battery.html`, `docker_build.html`, `steam_download.html` and `linux_update.html` show how.

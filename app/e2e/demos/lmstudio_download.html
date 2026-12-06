@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<!-- LM Studio 0.4 (dark) with the Downloads panel open over an empty chat: "Ongoing" holds one model
+     download with a thin violet bar and "16.77 GB of 24.82 GB • 6.57 MB/s • 20 mins left";
+     "Completed" lists earlier models ("Model • 9.00 GB"). The model pill says "Select a model to
+     load" and the status bar shows RAM/CPU. Layout and strings come from LM Studio screenshots in
+     its bug tracker and docs (0.3.23–0.4.29; the app is closed source). Holds downloading on a slow
+     line until the suite starts it, then ends by ?outcome=: success, the bar fills, the row moves to
+     Completed and a "Download Completed!" toast says the .gguf "has finished downloading."; fail,
+     the speed falls to 0 and red text under the bar says "Timed-out. Please try to resume." -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>LM Studio</title>
+<link rel="stylesheet" href="fonts/inter.css">
+<link rel="stylesheet" href="fonts/material-symbols.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; overflow: hidden; background: #0e1316; color: #e4e6e8; font-family: Inter, -apple-system, sans-serif; font-size: 13px; display: flex; flex-direction: column; }
+  .ms { font-family: 'Material Symbols Outlined'; font-size: 18px; line-height: 1; font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20; }
+  .app { flex: 1; display: flex; min-height: 0; }
+  .rail { width: 56px; background: #0a0e10; border-right: 1px solid #1f262b; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 16px 0; color: #9aa3ab; flex: none; }
+  .rail .on { color: #fff; background: #23292f; border-radius: 8px; padding: 6px; }
+  .rail .sp { flex: 1; }
+  .rail .dl { position: relative; }
+  .rail .dl b { position: absolute; top: -6px; right: -8px; min-width: 16px; height: 16px; border-radius: 8px; background: #5323fd; color: #fff; font-size: 10px; display: grid; place-items: center; }
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
+  .head { height: 52px; display: flex; align-items: center; justify-content: center; gap: 8px; border-bottom: 1px solid #1f262b; flex: none; }
+  .pill { height: 34px; min-width: 420px; border-radius: 8px; background: #2e3134; display: flex; align-items: center; gap: 10px; padding: 0 12px; color: #c9ced3; }
+  .pill kbd { margin-left: auto; font-family: Inter; font-size: 11px; color: #8a9299; }
+  .eject { height: 34px; border-radius: 8px; background: #1c2125; color: #5d656c; display: flex; align-items: center; gap: 6px; padding: 0 12px; }
+  .chat { flex: 1; display: grid; place-items: center; color: #6c757d; font-size: 15px; }
+  .composer { margin: 0 auto 18px; width: min(760px, 80%); height: 96px; border: 1px solid #2a3137; border-radius: 12px; background: #151b1f; padding: 14px 16px; color: #6c757d; flex: none; }
+  .status { height: 28px; flex: none; background: #0a0e10; border-top: 1px solid #1f262b; display: flex; align-items: center; gap: 18px; padding: 0 14px; font-size: 11px; color: #8a9299; }
+  .status .modes { display: flex; gap: 0; border: 1px solid #2a3137; border-radius: 5px; overflow: hidden; }
+  .status .modes span { padding: 1px 8px; }
+  .status .modes span.on { background: #2a3137; color: #e4e6e8; }
+  .status .r { margin-left: auto; letter-spacing: .2px; }
+  .dlp { position: absolute; left: 16px; bottom: 16px; width: 520px; background: #292929; border: 1px solid #3a3a3a; border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.55); z-index: 5; }
+  .dlp .h { height: 44px; display: flex; align-items: center; padding: 0 14px; font-size: 14px; font-weight: 600; gap: 10px; }
+  .dlp .h .r { margin-left: auto; display: flex; gap: 12px; color: #a0a0a0; }
+  .dlp .filter { margin: 0 14px 10px; height: 30px; border-radius: 7px; background: #1f1f1f; border: 1px solid #3a3a3a; display: flex; align-items: center; padding: 0 10px; color: #7a7a7a; }
+  .dlp .sec { display: flex; align-items: center; padding: 6px 14px; color: #a0a0a0; font-size: 12px; font-weight: 600; }
+  .dlp .sec span:last-child { margin-left: auto; font-weight: 400; color: #8a8a8a; }
+  .row { margin: 0 8px 6px; padding: 10px 10px; border-radius: 8px; background: #323232; display: flex; gap: 12px; align-items: center; }
+  .row .ic { width: 30px; height: 30px; border-radius: 6px; background: #3d3d3d; display: grid; place-items: center; color: #bbb; flex: none; }
+  .row .b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .row .nm { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .nm small { color: #a0a0a0; font-weight: 400; }
+  .row .bar { height: 4px; border-radius: 2px; background: #474747; overflow: hidden; }
+  .row .bar i { display: block; height: 100%; background: #5323fd; }
+  .row .sub { color: #a0a0a0; font-size: 12px; }
+  .row .err { color: #ff6467; font-size: 12px; visibility: hidden; }
+  .row .err.show { visibility: visible; }
+  .row .btns { display: flex; gap: 6px; }
+  .row .btns span { width: 26px; height: 26px; border-radius: 50%; background: #474747; display: grid; place-items: center; color: #ddd; }
+  .row.done .btns span { background: transparent; color: #a0a0a0; }
+  .dlp .foot { height: 40px; display: flex; align-items: center; padding: 0 14px; color: #a0a0a0; border-top: 1px solid #3a3a3a; margin-top: 4px; }
+  .toast { position: absolute; right: 18px; bottom: 18px; width: 380px; background: #262b30; border: 1px solid #353c43; border-radius: 10px; padding: 12px 14px; display: none; gap: 10px; z-index: 6; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+  .toast.show { display: flex; }
+  .toast .ms { color: #3fb950; }
+  .toast b { display: block; margin-bottom: 3px; }
+  .toast span.t { color: #b4bcc3; }
+</style>
+<script src="demo-contract.js"></script>
+</head>
+<body>
+<div class="app">
+  <div class="rail"><span class="ms on">chat</span><span class="ms">terminal</span><span class="ms">folder</span><span class="ms">search</span><span class="sp"></span><span class="dl ms" id="dlicon">download<b id="dlbadge">1</b></span><span class="ms">settings</span></div>
+  <div class="main">
+    <div class="head"><div class="pill"><span class="ms">deployed_code</span>Select a model to load<kbd>⌘L</kbd><span class="ms" style="font-size:16px">expand_more</span></div><div class="eject"><span class="ms" style="font-size:16px">eject</span>Eject</div></div>
+    <div class="chat">No model loaded</div>
+    <div class="composer">Send a message to the model...</div>
+    <div class="dlp" id="dlp">
+      <div class="h">Downloads<div class="r"><span class="ms">open_in_new</span><span class="ms">close</span></div></div>
+      <div class="filter">Filter downloads...</div>
+      <div id="ongoing-sec"><div class="sec"><span>Ongoing</span></div>
+        <div class="row" id="ongoing">
+          <div class="ic"><span class="ms">deployed_code</span></div>
+          <div class="b">
+            <div class="nm">lmstudio-community : Qwen3 Coder 30B A3B Instruct <small>Q6_K</small></div>
+            <div class="bar"><i id="bar"></i></div>
+            <div class="sub" id="sub">16.77 GB of 24.82 GB • 6.57 MB/s • 20 mins left</div>
+            <div class="err" id="err">Timed-out. Please try to resume.</div>
+          </div>
+          <div class="btns"><span class="ms" id="pause" style="font-size:16px">pause</span><span class="ms" style="font-size:16px">close</span></div>
+        </div>
+      </div>
+      <div class="sec"><span>Completed</span><span>Clear all</span></div>
+      <div id="completed">
+        <div class="row done"><div class="ic"><span class="ms">deployed_code</span></div><div class="b"><div class="nm">qwen/qwen3-14b</div><div class="sub">Model • 9.00 GB</div></div><div class="btns"><span class="ms">play_arrow</span><span class="ms">folder</span><span class="ms">more_vert</span></div></div>
+        <div class="row done"><div class="ic"><span class="ms">deployed_code</span></div><div class="b"><div class="nm">google/gemma-3-12b</div><div class="sub">Model • 8.15 GB</div></div><div class="btns"><span class="ms">play_arrow</span><span class="ms">folder</span><span class="ms">more_vert</span></div></div>
+      </div>
+      <div class="foot">Open downloads directory ↗</div>
+    </div>
+    <div class="toast" id="toast"><span class="ms">check_circle</span><div><b>Download Completed!</b><span class="t">lmstudio-community/Qwen3-Coder-30B-A3B-Instruct-GGUF/Qwen3-Coder-30B-A3B-Instruct-Q6_K.gguf has finished downloading.</span></div></div>
+  </div>
+</div>
+<div class="status"><span>LM Studio 0.4.29 (Build 1)</span><div class="modes"><span>User</span><span class="on">Power User</span><span>Developer</span></div><span class="r" id="res">SYSTEM RESOURCES USAGE:&nbsp; RAM: 2.27 GB | CPU: 2.52 %</span></div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const TOTAL = 24.82;
+  let gb = 16.77, speed = 6.57;
+  const fmtLeft = s => { s = Math.max(0, s); const m = Math.round(s / 60); if (m >= 60) return `${Math.floor(m / 60)} hrs ${m % 60} mins left`; if (m >= 1) return `${m} min${m === 1 ? '' : 's'} left`; return `${Math.max(1, Math.round(s))} secs left`; };
+  const paint = (left) => {
+    $('bar').style.width = `${gb / TOTAL * 100}%`;
+    $('sub').textContent = `${gb.toFixed(2)} GB of ${TOTAL.toFixed(2)} GB • ${speed.toFixed(2)} MB/s • ${left}`;
+    $('res').innerHTML = `SYSTEM RESOURCES USAGE:&nbsp; RAM: ${(2.2 + Math.random() * .1).toFixed(2)} GB | CPU: ${(1.5 + Math.random() * 3).toFixed(2)} %`;
+  };
+  const loadedAt = Date.now();
+  // Holding: a slow line, ~6 MB/s.
+  let hold = setInterval(() => {
+    speed = 5.8 + Math.random() * 1.6; gb = Math.min(TOTAL * 0.8, gb + speed / 1024);
+    paint(fmtLeft((TOTAL - gb) * 1024 / speed));
+  }, 1000);
+  paint(fmtLeft((TOTAL - gb) * 1024 / speed));
+
+  demo.onStart = durationMs => {
+    clearInterval(hold);
+    const at = Date.now(), from = gb, fail = demo.outcome === 'fail';
+    const upTo = fail ? from + (TOTAL - from) * 0.7 : TOTAL;
+    const tick = setInterval(() => {
+      const f = Math.min((Date.now() - at) / durationMs, 1);
+      const before = gb;
+      gb = from + (upTo - from) * f;
+      speed = Math.max(0.5, (gb - before) * 1024 * (0.9 + Math.random() * .2));
+      paint(fmtLeft((1 - f) * durationMs / 1000 + (fail ? 600 : 0)));
+      if (f < 1) return;
+      clearInterval(tick);
+      if (fail) {
+        speed = 0; paint('∞ left');
+        $('pause').textContent = 'play_arrow';
+        $('err').classList.add('show');
+      } else {
+        $('ongoing-sec').remove();
+        $('completed').insertAdjacentHTML('afterbegin', `<div class="row done" id="newdone"><div class="ic"><span class="ms">deployed_code</span></div><div class="b"><div class="nm">qwen/qwen3-coder-30b</div><div class="sub">Model • ${TOTAL.toFixed(2)} GB</div></div><div class="btns"><span class="ms">play_arrow</span><span class="ms">folder</span><span class="ms">more_vert</span></div></div>`);
+        $('dlbadge').remove();
+        $('toast').classList.add('show');
+      }
+      demo.trigger();
+    }, 1000);
+  };
+</script>
+</body>
+</html>

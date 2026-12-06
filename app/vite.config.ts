@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, searchForWorkspaceRoot } from 'vite';
 import react from '@vitejs/plugin-react';
 import { visualizer } from 'rollup-plugin-visualizer';
 import { resolve } from 'path';
@@ -37,6 +37,8 @@ export default defineConfig({
     host: devHost || '0.0.0.0',
     port: 3001, // Different from desktop and website
     strictPort: true,
+    // The ground truth lives in ../dataset (shared with the e2e suite and the landing page).
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), resolve(__dirname, '../dataset')] },
     hmr: devHost
       ? { protocol: 'ws', host: devHost, port: 3001 }
       : undefined,
@@ -49,7 +51,8 @@ export default defineConfig({
       '@web': resolve(__dirname, './src/web'),
       '@desktop': resolve(__dirname, './src/desktop'),
       '@hooks': resolve(__dirname, './src/hooks'),
-      '@contexts': resolve(__dirname, './src/contexts')
+      '@contexts': resolve(__dirname, './src/contexts'),
+      '@dataset': resolve(__dirname, '../dataset')
     }
   },
   build: {

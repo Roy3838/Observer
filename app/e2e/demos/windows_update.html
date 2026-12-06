@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<!-- Windows 11 Settings > Windows Update (25H2), light theme, set in Selawik (Microsoft's open
+     Segoe UI stand-in). Layout, colors and strings come from Microsoft Learn / support pages and
+     screenshots: Mica #F3F3F3, the left nav with an accent pill on "Windows Update", the 28 px
+     semibold title, update rows whose status goes "Downloading - 47%" → "Pending install" →
+     "Installing - 47%" → "Pending restart" over a 3 px accent bar (#005FB8; errors #C42B1C), "Restart
+     required" with [Restart now] and "Schedule the restart", "Install error - 0x800f0922" with
+     [Retry], and the "More options" list (Pause updates, Update history, Advanced options, Windows
+     Insider Program). Holds downloading the 2026-11 cumulative update until the suite starts it,
+     then it downloads, installs and ends by ?outcome=: success, "Restart required"; fail, the
+     install fails with "Install error - 0x800f0922" and "There were some problems installing
+     updates, but we'll try again later." -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Settings</title>
+<link rel="stylesheet" href="fonts/selawik.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; overflow: hidden; background: #f3f3f3; font-family: Selawik, "Segoe UI Variable", "Segoe UI", sans-serif; font-size: 14px; color: #1b1b1b; display: flex; flex-direction: column; }
+  .tb { height: 48px; flex: none; display: flex; align-items: center; padding-left: 16px; gap: 14px; font-size: 12px; }
+  .tb .back { font-size: 16px; color: #5d5d5d; }
+  .tb .caps { margin-left: auto; display: flex; }
+  .tb .caps span { width: 46px; height: 32px; display: grid; place-items: center; font-size: 14px; color: #333; }
+  .app { flex: 1; display: flex; min-height: 0; }
+  .nav { width: 292px; flex: none; padding: 4px 8px 0 16px; }
+  .me { display: flex; align-items: center; gap: 14px; padding: 10px 4px 18px; }
+  .me .av { width: 64px; height: 64px; border-radius: 50%; background: #c9d9ec; display: grid; place-items: center; color: #2d5b8e; font-size: 26px; font-weight: 600; }
+  .me b { display: block; font-weight: 600; font-size: 14px; } .me span { font-size: 12px; color: #5d5d5d; }
+  .find { height: 32px; border-radius: 4px; background: #fff; border: 1px solid #e5e5e5; border-bottom-color: #8a8a8a; display: flex; align-items: center; padding: 0 10px; color: #6d6d6d; margin-bottom: 12px; }
+  .find span { margin-left: auto; }
+  .it { height: 36px; display: flex; align-items: center; gap: 14px; padding: 0 12px; border-radius: 4px; position: relative; margin-bottom: 3px; }
+  .it i { width: 18px; text-align: center; font-style: normal; }
+  .it.on { background: rgba(0,0,0,.055); font-weight: 600; }
+  .it.on::before { content: ''; position: absolute; left: 0; top: 10px; height: 16px; width: 3px; border-radius: 2px; background: #005fb8; }
+  .main { flex: 1; min-width: 0; padding: 0 40px 0 24px; overflow: hidden; }
+  h1 { margin: 6px 0 20px; font-size: 28px; font-weight: 600; }
+  .card { background: #fbfbfb; border: 1px solid #e5e5e5; border-radius: 6px; }
+  #hdr { display: flex; align-items: center; gap: 18px; padding: 18px 20px; height: 128px; }
+  #hdr .ic { width: 64px; height: 64px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 34px; color: #005fb8; }
+  #hdr .ic.err { color: #c42b1c; }
+  #hdr .tx { flex: 1; min-width: 0; }
+  #hdr .h { font-size: 20px; font-weight: 600; }
+  #hdr .s { font-size: 12px; color: #5d5d5d; margin-top: 4px; line-height: 16px; }
+  #hdr .s a { color: #005fb8; }
+  #hdr .btns { display: flex; gap: 8px; flex: none; }
+  .btn { height: 32px; padding: 0 16px; border-radius: 4px; display: grid; place-items: center; border: 1px solid #e5e5e5; background: #fbfbfb; font-size: 14px; white-space: nowrap; }
+  .btn.acc { background: #005fb8; border-color: #005fb8; color: #fff; }
+  .rows { margin-top: 4px; }
+  .row { display: flex; align-items: center; gap: 16px; padding: 14px 20px; border-top: 1px solid #ebebeb; min-height: 64px; }
+  .row:first-child { border-top: 0; }
+  .row .nm { flex: 1; min-width: 0; }
+  .row .bar { height: 3px; margin-top: 8px; position: relative; visibility: hidden; }
+  .row .bar.show { visibility: visible; }
+  .row .bar::before { content: ''; position: absolute; left: 0; right: 0; top: 1px; height: 1px; background: rgba(0,0,0,.45); }
+  .row .bar i { position: absolute; left: 0; top: 0; height: 3px; border-radius: 2px; background: #005fb8; }
+  .row .st { width: 220px; flex: none; text-align: right; color: #5d5d5d; font-size: 13px; }
+  .row .st.err { color: #c42b1c; }
+  .row .rb { width: 70px; flex: none; display: flex; justify-content: flex-end; }
+  .sec { font-weight: 600; margin: 26px 0 8px; }
+  .opt { display: flex; align-items: center; gap: 16px; padding: 0 20px; height: 66px; border-radius: 6px; background: #fbfbfb; border: 1px solid #e5e5e5; margin-bottom: 4px; }
+  .opt i { width: 20px; font-style: normal; text-align: center; }
+  .opt .t { flex: 1; } .opt .t small { display: block; color: #5d5d5d; font-size: 12px; }
+  .opt .r { color: #5d5d5d; }
+  .sel { height: 32px; padding: 0 12px; border-radius: 4px; border: 1px solid #e5e5e5; background: #fbfbfb; display: flex; align-items: center; gap: 10px; }
+  .tog { width: 40px; height: 20px; border-radius: 10px; border: 1px solid #8a8a8a; position: relative; }
+  .tog::after { content: ''; position: absolute; left: 4px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: #5d5d5d; }
+  .carbon { margin-top: 14px; font-size: 12px; color: #5d5d5d; }
+</style>
+<script src="demo-contract.js"></script>
+</head>
+<body>
+<div class="tb"><span class="back">←</span>Settings<div class="caps"><span>—</span><span>☐</span><span>✕</span></div></div>
+<div class="app">
+  <div class="nav">
+    <div class="me"><div class="av">JA</div><div><b>Jordan Avery</b><span>Local Account</span></div></div>
+    <div class="find">Find a setting<span>⌕</span></div>
+    <div class="it"><i>⌂</i>Home</div><div class="it"><i>▭</i>System</div><div class="it"><i>✱</i>Bluetooth &amp; devices</div><div class="it"><i>◈</i>Network &amp; internet</div><div class="it"><i>✎</i>Personalization</div><div class="it"><i>☰</i>Apps</div><div class="it"><i>☺</i>Accounts</div><div class="it"><i>◷</i>Time &amp; language</div><div class="it"><i>◎</i>Gaming</div><div class="it"><i>♿</i>Accessibility</div><div class="it"><i>⛨</i>Privacy &amp; security</div><div class="it on"><i>↻</i>Windows Update</div>
+  </div>
+  <div class="main">
+    <h1>Windows Update</h1>
+    <div class="card">
+      <div id="hdr"><div class="ic" id="hic">↻</div><div class="tx"><div class="h" id="hh">Updates available</div><div class="s" id="hs">Last checked: Today, 9:41 AM</div></div><div class="btns" id="hb"><span class="btn">Pause updates</span></div></div>
+      <div class="rows" id="rows">
+        <div class="row" id="u1"><div class="nm"><div>2026-11 Cumulative Update for Windows 11 Version 25H2 for x64-based Systems (KB5132061)</div><div class="bar show" id="b1"><i id="b1i"></i></div></div><span class="st" id="s1">Downloading - 12%</span><span class="rb" id="r1"></span></div>
+        <div class="row" id="u2"><div class="nm"><div>2026-11 Cumulative Update for .NET Framework 3.5 and 4.8.1 for Windows 11, version 25H2 for x64 (KB5068201)</div><div class="bar" id="b2"><i id="b2i"></i></div></div><span class="st" id="s2">Pending download</span><span class="rb"></span></div>
+        <div class="row" id="u3"><div class="nm"><div>Windows Malicious Software Removal Tool x64 - v5.143 (KB890830)</div><div class="bar" id="b3"><i id="b3i"></i></div></div><span class="st" id="s3">Pending download</span><span class="rb"></span></div>
+      </div>
+    </div>
+    <div class="opt" style="margin-top:12px"><i>📢</i><div class="t">Get the latest updates as soon as they're available<small>Be among the first to get the latest non-security updates, fixes, and improvements as they roll out.</small></div><span class="r">Off</span><span class="tog"></span></div>
+    <div class="sec">More options</div>
+    <div class="opt"><i>⏸</i><div class="t">Pause updates</div><span class="sel">Pause for 1 week ⌄</span></div>
+    <div class="opt"><i>↺</i><div class="t">Update history</div><span class="r">›</span></div>
+    <div class="opt"><i>⚙</i><div class="t">Advanced options<small>Delivery optimization, optional updates, active hours, other update settings</small></div><span class="r">›</span></div>
+    <div class="opt"><i>♡</i><div class="t">Windows Insider Program<small>Get preview builds of Windows to share feedback on new features and updates</small></div><span class="r">›</span></div>
+    <div class="carbon">Windows Update is committed to helping reduce carbon emissions. <span style="color:#005fb8">Learn more</span></div>
+  </div>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const set = (n, text, pct) => {
+    $(`s${n}`).textContent = text;
+    $(`b${n}`).classList.toggle('show', pct !== null);
+    $(`b${n}i`).style.width = `${pct ?? 0}%`;
+  };
+  let dl = 12;
+  set(1, `Downloading - ${dl}%`, dl);
+  const hold = setInterval(() => { if (Math.random() < 0.08 && dl < 30) dl++; set(1, `Downloading - ${dl}%`, dl); }, 1000);
+
+  demo.onStart = durationMs => {
+    clearInterval(hold);
+    const at = Date.now(), from = dl, fail = demo.outcome === 'fail';
+    const tick = setInterval(() => {
+      const f = Math.min((Date.now() - at) / durationMs, 1);
+      if (f < 0.4) {
+        const p = Math.floor(from + (100 - from) * f / 0.4);
+        set(1, `Downloading - ${p}%`, p);
+        if (f > 0.2) set(2, `Downloading - ${Math.floor((f - 0.2) / 0.2 * 100)}%`, Math.floor((f - 0.2) / 0.2 * 100));
+      } else if (f < 0.48) {
+        set(1, 'Pending install', null); set(2, 'Pending install', null); set(3, 'Pending install', null);
+      } else if (f < 1) {
+        const p = Math.floor((f - 0.48) / 0.52 * (fail ? 71 : 100));
+        set(1, `Installing - ${p}%`, p);
+      } else {
+        clearInterval(tick);
+        if (fail) {
+          set(1, 'Install error - 0x800f0922', null); $('s1').classList.add('err');
+          $('r1').innerHTML = '<span class="btn">Retry</span>';
+          $('hic').classList.add('err'); $('hic').textContent = '⚠';
+          $('hh').textContent = "There were some problems installing updates, but we'll try again later.";
+          $('hs').innerHTML = "If you keep seeing this and want to search the web or contact support for information, this may help: (0x800f0922)";
+          $('hb').innerHTML = '<span class="btn">Retry</span>';
+        } else {
+          set(1, 'Pending restart', null); set(2, 'Pending restart', null); set(3, 'Pending restart', null);
+          $('hh').textContent = 'Restart required';
+          $('hs').innerHTML = "Your device will restart outside of active hours. <a>Schedule the restart</a>";
+          $('hb').innerHTML = '<span class="btn acc">Restart now</span>';
+        }
+        demo.trigger();
+      }
+    }, 1000);
+  };
+</script>
+</body>
+</html>

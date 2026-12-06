@@ -1,5 +1,5 @@
 // Alert scenarios for the MCP end-to-end suite (mcp.spec.ts), from the ground truth
-// (src/utils/groundTruth.ts): every use case judged on timing, run once per ending of its demo.
+// (dataset/groundTruth.ts): every use case judged on timing, run once per ending of its demo.
 //
 // The prompt is always `When …, then send me a browser notification.` and each use case says what
 // an Observer agent should do on EVERY ending of the demo:
@@ -12,7 +12,7 @@
 // The rest of the ground truth (logs, counts, clips, two alerts from one request) is judged by
 // patterns.ts.
 
-import { ALL_CASES, prompt, type Expect } from '../src/utils/groundTruth';
+import { ALL_CASES, prompt, type Expect } from '../../dataset/groundTruth';
 
 export type { Expect };
 

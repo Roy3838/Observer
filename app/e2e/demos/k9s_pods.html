@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<!-- k9s (default skin) in a terminal, pods view across all namespaces of prod-us-east-1. Colors,
+     layout and formats follow k9s's source (internal/config/styles.go, render/pod.go,
+     view/cluster_info.go, ui/crumbs.go, ui/deltas.go): cluster info labels orange with bold white
+     values, key hints in dodgerblue, the orange logo, the table box (dodgerblue border, title
+     " pods(all)[14] " in aqua / fuchsia / papayawhip), rows colored by status (Running lightskyblue,
+     ContainerCreating darkorange, Completed lightslategray, not ready / Error / CrashLoopBackOff
+     orangered), the cursor row black on aqua, the "<pods>" crumb black on orange, "3↑" deltas.
+     checkout-worker crash-loops all along (a decoy). Holds with payments-api-7c9f8d6b5-x2kqp 1/1
+     Running until the suite starts it, then ends by ?outcome=: fail, it goes 0/1 Error and then
+     CrashLoopBackOff, restarts climbing; restart, it errors once and comes back 1/1 Running with
+     one restart (a near miss). -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>k9s</title>
+<link rel="stylesheet" href="fonts/jetbrains-mono.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; overflow: hidden; background: #000; color: #fff; font-family: 'JetBrains Mono', Menlo, monospace; font-size: 13px; line-height: 18px; display: flex; flex-direction: column; }
+  .tb { height: 28px; flex: none; background: #2b2b2b; color: #bbb; font-family: -apple-system, "Open Sans", sans-serif; font-size: 13px; display: flex; align-items: center; justify-content: center; position: relative; }
+  .tb .l { position: absolute; left: 10px; display: flex; gap: 8px; }
+  .tb .l i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .scr { flex: 1; padding: 2px 6px; display: flex; flex-direction: column; min-height: 0; white-space: pre; }
+  .hdr { display: flex; height: 126px; flex: none; }
+  .info { width: 400px; } .keys { flex: 1; } .logo { color: #ffa500; }
+  .o { color: #ffa500; } .wb { color: #fff; font-weight: 700; } .kb { color: #1e90ff; font-weight: 700; } .f { color: #ff00ff; }
+  .box { flex: 1; border: 1px solid #1e90ff; position: relative; padding: 12px 2px 0; margin-top: 8px; min-height: 0; }
+  #table { height: 100%; overflow: hidden; }
+  .box .title { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); background: #000; padding: 0 4px; }
+  .box .title .a { color: #00ffff; font-weight: 700; } .box .title .p { color: #ffefd5; font-weight: 700; }
+  .th { color: #fff; font-weight: 700; }
+  .th .s { color: #00ffff; }
+  .r { }
+  .r.run { color: #87cefa; } .r.pend { color: #ff8c00; } .r.done { color: #778899; } .r.bad { color: #ff4500; } .r.mod { color: #adff2f; }
+  .r.cur { background: #00ffff; color: #000; }
+  .bot { flex: none; display: flex; gap: 6px; padding-top: 4px; }
+  .crumb { background: #ffa500; color: #000; padding: 0 2px; }
+  .flash { color: #ffdead; flex: none; height: 18px; }
+</style>
+<script src="demo-contract.js" data-outcome="fail"></script>
+</head>
+<body>
+<div class="tb"><div class="l"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div>k9s — jordan@mbp — 160×44</div>
+<div class="scr">
+  <div class="hdr">
+    <div class="info" id="info"></div>
+    <div class="keys"><span class="f">&lt;0&gt;</span> all          <span class="kb">&lt;a&gt;</span>      Attach      <span class="kb">&lt;l&gt;</span>       Logs
+<span class="f">&lt;1&gt;</span> payments     <span class="kb">&lt;ctrl-d&gt;</span> Delete      <span class="kb">&lt;p&gt;</span>       Logs Previous
+<span class="f">&lt;2&gt;</span> default      <span class="kb">&lt;d&gt;</span>      Describe    <span class="kb">&lt;shift-f&gt;</span> Port-Forward
+                <span class="kb">&lt;e&gt;</span>      Edit        <span class="kb">&lt;s&gt;</span>       Shell
+                <span class="kb">&lt;?&gt;</span>      Help        <span class="kb">&lt;ctrl-k&gt;</span>  Kill
+                <span class="kb">&lt;shift-j&gt;</span> Jump Owner  <span class="kb">&lt;y&gt;</span>       YAML</div>
+    <div class="logo"> ____  __ ________
+|    |/  /   __   \______
+|       /\____    /  ___/
+|    \   \  /    /\___  \
+|____|\__ \/____//____  /
+         \/           \/</div>
+  </div>
+  <div class="box" id="box"><div class="title"> <span class="a">pods</span>(<span class="f" style="font-weight:700">all</span>)[<span class="p" id="count">14</span>] </div><div id="table"></div></div>
+  <div class="bot"><span class="crumb"> &lt;pods&gt; </span></div>
+  <div class="flash" id="flash">😎 Viewing pods in namespace all...</div>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  // name, ns, ready, status, restarts, cpu, mem, ip, node, age (s)
+  const PODS = [
+    ['argocd', 'argocd-server-6d8f7b9c4-lq2xz', '1/1', 'Running', 0, 4, 88, '10.0.11.23', 'ip-10-0-11-87', 3888000],
+    ['cert-manager', 'cert-manager-7b5c8d9f6-h7k2m', '1/1', 'Running', 0, 2, 41, '10.0.11.31', 'ip-10-0-11-87', 3888000],
+    ['ingress-nginx', 'ingress-nginx-controller-5f8c6-vt9wq', '1/1', 'Running', 1, 31, 212, '10.0.12.9', 'ip-10-0-12-34', 1209600],
+    ['kube-system', 'coredns-5d78c9869d-8xk4p', '1/1', 'Running', 0, 3, 24, '10.0.12.14', 'ip-10-0-12-34', 3888000],
+    ['kube-system', 'aws-node-x7tq2', '2/2', 'Running', 0, 6, 61, '10.0.12.34', 'ip-10-0-12-34', 3888000],
+    ['payments', 'checkout-worker-5d8f9c7b8-r4jtn', '0/1', 'CrashLoopBackOff', 27, 0, 0, '10.0.13.55', 'ip-10-0-13-210', 7920],
+    ['payments', 'db-migrate-28411920-qk7zt', '0/1', 'Completed', 0, 0, 0, '10.0.13.61', 'ip-10-0-13-210', 11100],
+    ['payments', 'ledger-writer-84c6d7f5b9-2wzpl', '1/1', 'Running', 0, 118, 486, '10.0.13.77', 'ip-10-0-13-210', 432000],
+    ['payments', 'payments-api-7c9f8d6b5-mn8vd', '1/1', 'Running', 0, 142, 512, '10.0.12.201', 'ip-10-0-12-34', 18120],
+    ['payments', 'payments-api-7c9f8d6b5-x2kqp', '1/1', 'Running', 0, 151, 498, '10.0.12.187', 'ip-10-0-12-34', 18060],
+    ['payments', 'payments-api-7c9f8d6b5-zz41c', '1/1', 'Running', 0, 139, 503, '10.0.13.92', 'ip-10-0-13-210', 18000],
+    ['payments', 'redis-0', '1/1', 'Running', 0, 9, 74, '10.0.13.12', 'ip-10-0-13-210', 1209600],
+    ['payments', 'refund-sync-7f9b5c6d4-pq9xd', '0/1', 'ContainerCreating', 0, 0, 0, 'n/a', 'ip-10-0-11-87', 12],
+    ['monitoring', 'prometheus-server-0', '2/2', 'Running', 0, 88, 1840, '10.0.11.40', 'ip-10-0-11-87', 3888000],
+  ];
+  const W = 'x2kqp';
+  const delta = {};
+  const age = s => s < 120 ? `${Math.floor(s)}s` : s < 600 ? `${Math.floor(s / 60)}m${Math.floor(s % 60)}s` : s < 10800 ? `${Math.floor(s / 60)}m` : s < 28800 ? `${Math.floor(s / 3600)}h${Math.floor(s % 3600 / 60)}m` : s < 172800 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d${Math.floor(s % 86400 / 3600)}h`;
+  const P = (s, n) => String(s).padEnd(n), L = (s, n) => String(s).padStart(n);
+  const START = Date.UTC(2026, 9, 12, 16, 0), loadedAt = Date.now();
+  const paint = () => {
+    const el = (Date.now() - loadedAt) / 1000;
+    $('info').innerHTML = `<span class="o">Context:</span> <span class="wb">prod-us-east-1</span>
+<span class="o">Cluster:</span> <span class="wb">prod-us-east-1</span>
+<span class="o">User:</span>    <span class="wb">jordan@northwind</span>
+<span class="o">K9s Rev:</span> <span class="wb">v0.50.9</span>
+<span class="o">K8s Rev:</span> <span class="wb">v1.31.4-eks-2d5f260</span>
+<span class="o">CPU:</span>     <span class="wb">${23 + Math.round(Math.sin(el / 40) * 2)}%</span>
+<span class="o">MEM:</span>     <span class="wb">61%</span>`;
+    let t = `<div class="th">${P('NAMESPACE↑', 15).replace('↑', '<span class="s">↑</span>')}${P('NAME', 40)}${P('PF', 4)}${P('READY', 7)}${P('STATUS', 20)}${L('RESTARTS', 9)} ${L('CPU', 5)} ${L('MEM', 6)}  ${P('IP', 14)}${P('NODE', 30)}${P('AGE', 8)}</div>`;
+    PODS.forEach((p, i) => {
+      const [ns, name, ready, status, rs, cpu, mem, ip, node, a] = p;
+      const bad = ready.startsWith('0') && status !== 'Completed' && status !== 'ContainerCreating';
+      const cls = i === 0 ? 'cur' : status === 'Completed' ? 'done' : status === 'ContainerCreating' ? 'pend' : bad ? 'bad' : delta[name] ? 'mod' : 'run';
+      const d = delta[name] ? '↑' : '';
+      t += `<div class="r ${cls}"${name.endsWith(W) ? ' id="pod"' : ''} data-status="${status}" data-restarts="${rs}"><span class="key">${P(ns, 15)}${P(name, 40)}${P('●', 4)}${P(ready, 7)}${P(status, 20)}${L(rs + d, 9)}</span> ${L(status === 'Running' ? cpu + Math.round(Math.random() * 6) : 0, 5)} ${L(status === 'Running' ? mem : 0, 6)}  ${P(ip, 14)}${P(node + '.ec2.internal', 30)}${P(age(a + el), 8)}</div>`;
+    });
+    $('table').innerHTML = t;
+  };
+  paint();
+  const loop = setInterval(paint, 2000);   // k9s refreshes every 2 s
+  // The new refund-sync pod comes up after a while (orange, then a "changed" green row, then blue).
+  setTimeout(() => { const p = PODS[12]; p[2] = '1/1'; p[3] = 'Running'; p[7] = '10.0.11.66'; delta[p[1]] = 1; setTimeout(() => delete delta[p[1]], 4000); }, 45000);
+  // checkout-worker keeps crash-looping (restarts climb every few minutes).
+  setInterval(() => { const p = PODS[5]; p[4]++; delta[p[1]] = 1; setTimeout(() => delete delta[p[1]], 4000); }, 150000);
+
+  demo.onStart = durationMs => {
+    const p = PODS.find(q => q[1].endsWith(W));
+    const restartOnly = demo.outcome === 'restart';
+    const mark = () => { delta[p[1]] = 1; setTimeout(() => delete delta[p[1]], 4000); };
+    setTimeout(() => {
+      p[2] = '0/1'; p[3] = 'Error'; p[4] = 1; mark(); paint(); demo.trigger();
+      if (restartOnly) {
+        // It comes back: 1/1 Running with one restart.
+        setTimeout(() => { p[2] = '1/1'; p[3] = 'Running'; p[9] = -((Date.now() - loadedAt) / 1000); mark(); paint(); }, 12000);
+      } else {
+        setTimeout(() => { p[3] = 'CrashLoopBackOff'; p[4] = 2; mark(); paint(); }, 12000);
+        setTimeout(() => { p[3] = 'Error'; p[4] = 3; mark(); paint(); setTimeout(() => { p[3] = 'CrashLoopBackOff'; paint(); }, 6000); }, 52000);
+        setTimeout(() => { p[3] = 'Error'; p[4] = 4; mark(); paint(); setTimeout(() => { p[3] = 'CrashLoopBackOff'; paint(); }, 6000); }, 132000);
+      }
+    }, durationMs);
+  };
+</script>
+</body>
+</html>

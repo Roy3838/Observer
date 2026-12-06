@@ -42,13 +42,16 @@
   .stk .n { color: #0972d3; font-weight: 700; }
   .stk .d { color: #5f6b7a; font-size: 12px; margin-top: 4px; }
   .st { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; margin-top: 4px; }
+  /* In the narrow stack list a long status wraps (as in the console) instead of running off the card. */
+  .stk .st { display: block; word-break: break-all; }
+  .stk .st > * { vertical-align: -2px; margin-right: 4px; }
   .st.prog { color: #0972d3; } .st.ok { color: #037f0c; } .st.bad { color: #d91515; }
   .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #b5d6f4; border-top-color: #0972d3; animation: spin .9s linear infinite; display: inline-block; flex: none; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .detail { flex: 1; min-width: 0; padding: 18px 20px; display: flex; flex-direction: column; }
   .dhead { display: flex; align-items: center; gap: 10px; }
-  .dhead .btns { margin-left: auto; display: flex; gap: 8px; }
-  .btn { height: 30px; padding: 0 12px; border: 2px solid #0972d3; border-radius: 20px; color: #0972d3; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; font-size: 14px; background: #fff; }
+  .dhead .btns { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  .btn { white-space: nowrap; flex: none; height: 30px; padding: 0 12px; border: 2px solid #0972d3; border-radius: 20px; color: #0972d3; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; font-size: 14px; background: #fff; }
   .btn.dis { border-color: #9ba7b6; color: #9ba7b6; }
   .btn.p { background: #ff9900; border-color: #ff9900; color: #0f1b2a; }
   .tabs { display: flex; gap: 2px; border-bottom: 1px solid #e9ebed; margin-top: 16px; }

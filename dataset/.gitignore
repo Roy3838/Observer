@@ -1,0 +1,8 @@
+node_modules/
+out/
+__pycache__/
+*.tar.gz
+
+# The root .gitignore ignores every lib/; this one is source.
+!lib/
+.venv/

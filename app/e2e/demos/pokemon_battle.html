@@ -15,6 +15,8 @@
 <link rel="stylesheet" href="desktop_assets/macos.css">
 <style>
   #game { left: 40px; top: 40px; width: 1200px; height: 740px; }
+  /* Small screens: the client window is shrunk to fit, as a user would resize it. */
+  @media (max-width: 1279px) { #game { zoom: .78; } }
   .gm { flex: 1; display: flex; flex-direction: column; background: #10141c; font-family: "Trebuchet MS", Verdana, sans-serif; color: #fff; position: relative; min-height: 0; }
   .scene { height: 470px; position: relative; overflow: hidden;
            background: linear-gradient(#6b5a4a 0%, #8a7560 38%, #a58f72 39%, #8d7a5f 100%); }

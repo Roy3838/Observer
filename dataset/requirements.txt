@@ -1,0 +1,4 @@
+datasets>=4
+pyarrow
+pillow
+huggingface_hub

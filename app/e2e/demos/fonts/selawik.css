@@ -1,0 +1,6 @@
+/* Selawik (github.com/microsoft/Selawik, SIL OFL 1.1): Microsoft's open-source, metric-compatible stand-in for Segoe UI, for the Windows demos. */
+@font-face { font-family: 'Selawik'; font-weight: 300; font-display: block; src: url(selawik-300.woff2) format('woff2'); }
+@font-face { font-family: 'Selawik'; font-weight: 350; font-display: block; src: url(selawik-350.woff2) format('woff2'); }
+@font-face { font-family: 'Selawik'; font-weight: 400; font-display: block; src: url(selawik-400.woff2) format('woff2'); }
+@font-face { font-family: 'Selawik'; font-weight: 600; font-display: block; src: url(selawik-600.woff2) format('woff2'); }
+@font-face { font-family: 'Selawik'; font-weight: 700; font-display: block; src: url(selawik-700.woff2) format('woff2'); }

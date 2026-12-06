@@ -27,7 +27,8 @@
       "@web/*": ["src/web/*"],
       "@desktop/*": ["src/desktop/*"],
       "@hooks/*": ["src/hooks/*"],
-      "@contexts/*": ["src/contexts/*"]
+      "@contexts/*": ["src/contexts/*"],
+      "@dataset/*": ["../dataset/*"]
     }
   },
   "include": ["src"],

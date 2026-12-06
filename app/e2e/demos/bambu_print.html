@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<!-- Bambu Studio's Device tab watching an X1 Carbon print an articulated dragon: the camera view,
+     "Printing Progress" (thumbnail, stage, a green bar, the bold green percentage, "Layer: 143/310",
+     "-1h23min", "Estimated finish time"), the temperatures and the AMS. Layout, colors and strings
+     follow Bambu Studio's source (StatusPanel.cpp, DeviceManager.cpp, ProgressBar.cpp, TempInput.cpp).
+     Holds printing (a layer every ~40 s) until the suite starts it, then ends by ?outcome=:
+     success, the last layer prints and it says "Finished" at 100%; fail, the AMS runs out of
+     filament: "Paused (filament ran out)", a red HMS message and Bambu's error dialog; change, a
+     planned filament change ("Changing filament", the bar holds) and then it prints on (a near miss
+     for a "did the print stop" watcher). -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Bambu Studio</title>
+<link rel="stylesheet" href="fonts/open-sans.css">
+<link rel="stylesheet" href="fonts/material-symbols.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; overflow: hidden; font-family: "HarmonyOS Sans SC", "Open Sans", Arial, sans-serif; background: #fff; color: #2c2c2e; display: flex; flex-direction: column; }
+  .ms { font-family: 'Material Symbols Outlined'; font-size: 18px; line-height: 1; font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20; }
+  .tb { height: 44px; background: #262e30; display: flex; align-items: center; padding: 0 14px; gap: 6px; color: #fff; font-size: 14px; flex: none; }
+  .tb .logo { display: flex; align-items: center; gap: 8px; font-weight: 700; margin-right: 18px; }
+  .tb .logo i { width: 22px; height: 22px; border-radius: 5px; background: #00ae42; display: block; }
+  .tb .tab { padding: 0 16px; height: 44px; display: flex; align-items: center; color: #cfd3d4; }
+  .tb .tab.on { color: #fff; box-shadow: inset 0 -3px 0 #00ae42; font-weight: 600; }
+  .tb .r { margin-left: auto; display: flex; gap: 16px; color: #cfd3d4; }
+  .dev { height: 42px; border-bottom: 1px solid #eee; display: flex; align-items: center; gap: 14px; padding: 0 16px; font-size: 13px; flex: none; }
+  .dev .sel { display: flex; align-items: center; gap: 8px; border: 1px solid #dbdbdb; border-radius: 4px; padding: 4px 10px; min-width: 220px; }
+  .dev .dot { width: 8px; height: 8px; border-radius: 50%; background: #00ae42; }
+  .dev .sub { display: flex; gap: 22px; margin-left: 24px; color: #6b6b6b; }
+  .dev .sub span.on { color: #00ae42; font-weight: 600; }
+  .main { flex: 1; display: flex; min-height: 0; }
+  .left { flex: 1; display: flex; flex-direction: column; border-right: 1px solid #eee; min-width: 574px; }
+  .ttl { height: 36px; background: #f8f8f8; color: #6b6b6b; font-size: 14px; display: flex; align-items: center; padding-left: 17px; gap: 12px; flex: none; }
+  .ttl .r { margin-left: auto; margin-right: 14px; display: flex; gap: 14px; align-items: center; font-size: 12px; }
+  .cam { flex: 1; min-height: 0; background: #1a1c1e; position: relative; overflow: hidden; }
+  .cam .plate { position: absolute; left: 8%; right: 8%; bottom: 8%; height: 18%; background: linear-gradient(#3b3f44, #23262a); transform: perspective(500px) rotateX(55deg); border-radius: 4px; }
+  .cam .model { position: absolute; left: 50%; bottom: 16%; width: 120px; transform: translateX(-50%); background: linear-gradient(90deg, #1e6f3f, #2fa35f 45%, #1b5e36); border-radius: 30px 30px 4px 4px; }
+  .cam .head { position: absolute; width: 70px; height: 46px; background: #d9dcdf; border-radius: 4px; left: calc(50% - 35px); box-shadow: 0 2px 6px rgba(0,0,0,.6); }
+  .cam .lbl { position: absolute; left: 10px; top: 8px; color: #fff; font-size: 11px; opacity: .8; }
+  .task { display: flex; gap: 16px; padding: 16px 17px 18px; flex: none; }
+  .thumb { width: 120px; height: 120px; border: 1px solid #eee; border-radius: 4px; display: grid; place-items: center; background: #fafafa; flex: none; }
+  .info { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .fname { font-size: 13px; color: #2c2c2e; }
+  .meta { display: flex; gap: 18px; font-size: 12px; color: #686868; align-items: center; }
+  .meta span { display: flex; align-items: center; gap: 4px; }
+  .row { display: flex; align-items: center; justify-content: space-between; }
+  .stage { font-size: 11px; color: #6b6b6b; }
+  .eft { font-size: 14px; color: #6b6b6b; }
+  .barrow { display: flex; align-items: center; gap: 12px; }
+  .bar { flex: 1; height: 8px; border-radius: 4px; background: #e9e9e9; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: #00ae42; border-radius: 4px; }
+  .ibtn { width: 20px; height: 20px; display: grid; place-items: center; color: #6b6b6b; }
+  .ibtn.off { color: #cecece; }
+  .pct { font-size: 18px; font-weight: 700; color: #00ae42; }
+  .pct small { font-size: 11px; }
+  .lr { display: flex; gap: 18px; font-size: 12px; color: #6b6b6b; }
+  .err { display: flex; visibility: hidden; margin-top: 4px; align-items: center; gap: 12px; color: #ff0000; font-size: 12px; }
+  .err.show { visibility: visible; }
+  .err .clear { margin-left: auto; border: 1px solid #ff0000; border-radius: 12px; padding: 2px 14px; background: #fff; color: #ff0000; }
+  .right { width: 430px; display: flex; flex-direction: column; flex: none; }
+  .ctl { padding: 16px; display: flex; flex-direction: column; gap: 16px; font-size: 12px; color: #6b6b6b; }
+  .temps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .temp { border: 1px solid #eee; border-radius: 6px; height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 10px; }
+  .temp .v b { font-size: 14px; color: #323a3c; }
+  .temp .k { font-size: 11px; color: #9a9a9a; }
+  .btns { display: flex; gap: 8px; }
+  .btns span { border: 1px solid #dbdbdb; border-radius: 4px; padding: 6px 12px; color: #323a3c; }
+  .jog { width: 220px; height: 220px; border-radius: 50%; border: 1px solid #e3e3e3; margin: 0 auto; display: grid; place-items: center; background: radial-gradient(circle, #fff 34%, #f6f6f6 35%); color: #9a9a9a; }
+  .ams { border-top: 1px solid #eee; padding-top: 12px; }
+  .slots { display: flex; gap: 14px; margin-top: 10px; }
+  .slot { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; }
+  .slot i { width: 34px; height: 46px; border-radius: 6px; display: block; border: 2px solid transparent; }
+  .slot.cur i { border-color: #00ae42; }
+  .slot.empty i { background: repeating-linear-gradient(45deg, #f2f2f2 0 4px, #e2e2e2 4px 8px) !important; }
+  .dlg { display: none; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 520px; background: #fff; border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,.35); z-index: 10; font-size: 13px; }
+  .dlg.show { display: block; }
+  .dlg .h { height: 40px; display: flex; align-items: center; padding: 0 16px; border-bottom: 1px solid #eee; font-weight: 600; gap: 8px; }
+  .dlg .h .ms { color: #ff0000; }
+  .dlg .b { padding: 18px 16px; line-height: 1.5; color: #323a3c; }
+  .dlg .code { color: #9a9a9a; font-size: 12px; margin-top: 8px; }
+  .dlg .f { display: flex; gap: 10px; justify-content: flex-end; padding: 0 16px 16px; }
+  .dlg .f span { white-space: nowrap; border-radius: 12px; padding: 5px 14px; border: 1px solid #00ae42; color: #00ae42; }
+  .dlg .f span.p { background: #00ae42; color: #fff; }
+  .shade { display: none; position: absolute; inset: 0; background: rgba(0,0,0,.25); z-index: 9; }
+  .shade.show { display: block; }
+</style>
+<script src="demo-contract.js"></script>
+</head>
+<body id="body">
+<div class="tb">
+  <div class="logo"><i></i>Bambu Studio</div>
+  <span class="tab">Home</span><span class="tab">Prepare</span><span class="tab">Preview</span><span class="tab on">Device</span><span class="tab">Project</span>
+  <div class="r"><span class="ms">help</span><span class="ms">settings</span></div>
+</div>
+<div class="dev">
+  <div class="sel"><span class="dot"></span>X1C-Workshop<span class="ms" style="margin-left:auto">expand_more</span></div>
+  <div class="sub"><span class="on">Status</span><span>Print queue</span><span>Storage</span><span>Assistant(HMS)</span></div>
+</div>
+<div class="main">
+  <div class="left">
+    <div class="ttl">Camera<div class="r"><span>Timelapse</span><span class="ms">videocam</span><span class="ms">fullscreen</span></div></div>
+    <div class="cam"><div class="lbl" id="camclock">LIVE</div><div class="plate"></div><div class="model" id="model"></div><div class="head" id="head"></div></div>
+    <div class="ttl">Printing Progress</div>
+    <div class="task">
+      <div class="thumb"><svg width="96" height="96" viewBox="0 0 96 96"><path d="M14 74c10-4 18-14 22-26 3-10 10-18 22-20 9-1 16 4 20 10-6-2-12-1-16 4 8 1 13 6 14 13-5-4-11-5-16-2 4 4 5 10 3 15-3-5-8-8-14-8-8 8-20 14-35 14z" fill="#2fa35f"/></svg></div>
+      <div class="info">
+        <div class="fname">Articulated_Dragon_PLA_0.2mm.3mf</div>
+        <div class="meta"><span><span class="ms">schedule</span><span id="used">2h4min</span></span><span><span class="ms">scale</span>118.4g</span></div>
+        <div class="row" id="stagerow"><span class="stage" id="stage">Printing</span><span class="eft" id="eft">Estimated finish time: 14:32</span></div>
+        <div class="barrow"><div class="bar"><i id="bar"></i></div><span class="ibtn" id="pause"><span class="ms">pause</span></span><span class="ibtn" id="stop"><span class="ms">stop</span></span></div>
+        <div class="row" id="numrow"><span class="pct" id="pct">46<small>%</small></span><div class="lr"><span id="layer">Layer: 143/310</span><span id="left">-1h23min</span></div></div>
+        <div class="err" id="err"><span id="errtxt">AMS filament ran out. Please insert a new filament into the same AMS slot.</span><span class="clear">Clear</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="right">
+    <div class="ttl">Control<div class="r"><span>Printer Parts</span><span>Print Options</span></div></div>
+    <div class="ctl">
+      <div class="temps">
+        <div class="temp"><span class="ms">thermostat</span><div><div class="v"><b id="tn">220</b> / 220℃</div><div class="k">Nozzle</div></div></div>
+        <div class="temp"><span class="ms">heat</span><div><div class="v"><b id="tb">55</b> / 55℃</div><div class="k">Bed</div></div></div>
+        <div class="temp"><span class="ms">sensor_door</span><div><div class="v"><b id="tc">34</b>℃</div><div class="k">Chamber</div></div></div>
+      </div>
+      <div class="btns"><span>Lamp</span><span>Part fan 100%</span><span>Aux fan 70%</span><span>Speed: Standard</span></div>
+      <div class="jog">Home</div>
+      <div class="ams">AMS A · Humidity 2
+        <div class="slots">
+          <div class="slot cur" id="slot1"><i style="background:#2fa35f"></i>A1 PLA</div>
+          <div class="slot"><i style="background:#f4f4f4"></i>A2 PLA</div>
+          <div class="slot"><i style="background:#1c1c1c"></i>A3 PETG</div>
+          <div class="slot"><i style="background:#e8b23a"></i>A4 PLA</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="shade" id="shade"></div>
+<div class="dlg" id="dlg">
+  <div class="h"><span class="ms">error</span>Error</div>
+  <div class="b">AMS A Slot 1 filament has run out. Please insert a new filament.<div class="code">[0700-2000-0002-0001]</div></div>
+  <div class="f"><span>Check Assistant</span><span>Stop Printing</span><span class="p">Filament Loaded, Resume</span></div>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const LAYERS = 310, TOTAL_MIN = 232; // a 3h52 print
+  let layer = 143, stage = 'Printing';
+  const t0 = Date.UTC(2026, 9, 12, 10, 40);
+  const loadedAt = Date.now();
+  const hm = d => `${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+  // Bambu's time format: "-1h23min", "-7min" (minutes round up).
+  const left = min => { min = Math.max(0, Math.ceil(min)); const h = Math.floor(min / 60), m = min % 60; return `-${h ? `${h}h` : ''}${m}min`; };
+  const paint = () => {
+    const pct = Math.floor(layer / LAYERS * 100);
+    const remain = TOTAL_MIN * (1 - layer / LAYERS);
+    const now = new Date(t0 + (Date.now() - loadedAt));
+    $('bar').style.width = `${pct}%`;
+    $('pct').innerHTML = `${pct}<small>%</small>`;
+    $('layer').textContent = `Layer: ${layer}/${LAYERS}`;
+    $('left').textContent = stage === 'Finished' ? 'Finished' : remain <= 0 ? 'Almost complete' : left(remain);
+    $('stage').textContent = stage;
+    $('eft').textContent = `Estimated finish time: ${hm(new Date(now.getTime() + remain * 60000))}`;
+    $('used').textContent = (() => { const m = Math.round(124 + (Date.now() - loadedAt) / 60000); return `${Math.floor(m / 60)}h${m % 60}min`; })();
+    $('model').style.height = `${12 + layer / LAYERS * 150}px`;
+    $('head').style.bottom = `calc(16% + ${12 + layer / LAYERS * 150 + 4}px)`;
+    $('head').style.left = `calc(50% - 35px + ${Math.sin(Date.now() / 900) * 40}px)`;
+    $('tn').textContent = 219 + Math.round(Math.random() * 2);
+    $('tc').textContent = 33 + Math.round(Math.random() * 2);
+  };
+  paint();
+
+  // Holding: a layer every ~40 s.
+  let hold = setInterval(() => { if (Math.random() < 0.025) layer++; paint(); }, 1000);
+
+  demo.onStart = durationMs => {
+    clearInterval(hold);
+    const at = Date.now(), from = layer, out = demo.outcome;
+    // fail: the spool runs out ~80% of the way; change: a filament change at the end of the run.
+    const upTo = out === 'fail' ? from + Math.floor((LAYERS - from) * 0.8) : out === 'change' ? from + Math.floor((LAYERS - from) * 0.6) : LAYERS;
+    const tick = setInterval(() => {
+      const f = Math.min((Date.now() - at) / durationMs, 1);
+      layer = Math.round(from + (upTo - from) * f);
+      paint();
+      if (f < 1) return;
+      clearInterval(tick);
+      if (out === 'fail') {
+        stage = 'Paused (filament ran out)'; paint();
+        $('pause').innerHTML = '<span class="ms">play_arrow</span>';
+        $('err').classList.add('show');
+        $('slot1').classList.add('empty');
+        $('shade').classList.add('show'); $('dlg').classList.add('show');
+        demo.trigger();
+      } else if (out === 'change') {
+        // A planned color change: the bar holds, then it prints on.
+        stage = 'Changing filament'; paint(); demo.trigger();
+        setTimeout(() => {
+          stage = 'Printing';
+          setInterval(() => { if (Math.random() < 0.025) layer++; paint(); }, 1000);
+        }, 45000);
+      } else {
+        stage = 'Finished'; paint();
+        $('pause').classList.add('off'); $('stop').classList.add('off');
+        $('tn').textContent = '148'; $('head').style.left = 'calc(50% - 35px)';
+        demo.trigger();
+      }
+    }, 1000);
+  };
+</script>
+</body>
+</html>

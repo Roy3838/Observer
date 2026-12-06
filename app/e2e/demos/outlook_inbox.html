@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<!-- The new Outlook for Windows (2024–26), light theme: the brand bar (#0F6CBD) with search, the app
+     rail, the simplified ribbon, the folder pane (Favorites / Inbox with a bold unread count), the
+     message list with Focused / Other tabs (unread rows: bold sender, blue bold subject, a blue bar
+     on the left) and the reading pane. A Windows toast (about 364 px: app "Outlook", sender bold,
+     subject, preview) slides in at the bottom right when mail lands. Layout and colors come from
+     Microsoft's Fluent 2 docs, Outlook support pages and screenshots. Mail trickles in while it holds
+     until the suite starts it, then ends by ?outcome=: success, Priya Shah's reply "RE: Signed MSA –
+     Northwind" lands in Focused (with a toast); other, only a newsletter lands in Other and a GitHub
+     mail in Focused (a near miss). -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Mail - Jordan Avery - Outlook</title>
+<link rel="stylesheet" href="fonts/selawik.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; overflow: hidden; background: #f0f0f0; font-family: Selawik, "Segoe UI", sans-serif; font-size: 14px; color: #242424; display: flex; flex-direction: column; }
+  .brand { height: 48px; flex: none; background: #0f6cbd; color: #fff; display: flex; align-items: center; padding: 0 12px; gap: 14px; }
+  .brand b { font-size: 16px; font-weight: 600; width: 220px; }
+  .brand .s { flex: 1; max-width: 520px; height: 32px; border-radius: 4px; background: #fff; color: #616161; display: flex; align-items: center; padding: 0 12px; gap: 8px; }
+  .brand .r { margin-left: auto; display: flex; gap: 18px; align-items: center; }
+  .brand .av { width: 30px; height: 30px; border-radius: 50%; background: #c7e0f4; color: #0f6cbd; display: grid; place-items: center; font-weight: 600; font-size: 12px; }
+  .app { flex: 1; display: flex; min-height: 0; }
+  .rail { width: 48px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 18px; padding-top: 14px; color: #616161; font-size: 18px; }
+  .rail .on { color: #0f6cbd; }
+  .wrapc { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .ribbon { height: 84px; flex: none; margin: 0 8px 8px 0; background: #fff; border-radius: 6px; padding: 6px 10px; }
+  .ribbon .tabs { display: flex; gap: 20px; height: 30px; align-items: center; }
+  .ribbon .tabs span.on { font-weight: 600; border-bottom: 2px solid #0f6cbd; padding-bottom: 2px; }
+  .ribbon .cmds { display: flex; gap: 16px; height: 38px; align-items: center; color: #424242; font-size: 13px; }
+  .ribbon .nm { background: #0f6cbd; color: #fff; border-radius: 4px; padding: 6px 14px; font-weight: 600; }
+  .panes { flex: 1; display: flex; gap: 8px; min-height: 0; padding-right: 8px; padding-bottom: 8px; }
+  #folders { width: 210px; flex: none; padding: 6px 4px; }
+  #folders .h { font-weight: 600; height: 32px; display: flex; align-items: center; padding: 0 10px; }
+  #folders .f { height: 32px; display: flex; align-items: center; padding: 0 10px 0 22px; border-radius: 4px; }
+  #folders .f.on { background: #e0e0e0; font-weight: 600; }
+  #folders .f .n { margin-left: auto; color: #0f6cbd; font-weight: 600; }
+  .list { width: 400px; flex: none; background: #fff; border-radius: 6px; display: flex; flex-direction: column; overflow: hidden; }
+  .lt { height: 44px; flex: none; display: flex; align-items: center; gap: 18px; padding: 0 16px; border-bottom: 1px solid #e0e0e0; }
+  .lt span { height: 44px; display: flex; align-items: center; }
+  .lt span.on { font-weight: 600; box-shadow: inset 0 -2px 0 #0f6cbd; }
+  .lt span.unr { font-weight: 600; }
+  .lt .r { margin-left: auto; color: #616161; }
+  #list { flex: 1; overflow: hidden; }
+  .grp { padding: 8px 16px 4px; font-size: 12px; font-weight: 600; color: #424242; }
+  .m { position: relative; display: flex; gap: 10px; padding: 9px 16px 9px 14px; border-bottom: 1px solid #f0f0f0; height: 74px; }
+  .m .av { width: 32px; height: 32px; border-radius: 50%; flex: none; display: grid; place-items: center; color: #fff; font-size: 12px; font-weight: 600; }
+  .m .b { flex: 1; min-width: 0; }
+  .m .l1 { display: flex; } .m .l1 .t { margin-left: auto; font-size: 12px; color: #616161; }
+  .m .sub, .m .pv { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+  .m .pv { color: #616161; }
+  .m.unread::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: #0f6cbd; }
+  .m.unread .who { font-weight: 600; } .m.unread .sub { color: #0f6cbd; font-weight: 600; } .m.unread .t { color: #0f6cbd; font-weight: 600; }
+  .m.sel { background: #ebf3fc; }
+  .read { flex: 1; min-width: 0; background: #fff; border-radius: 6px; padding: 18px 24px; }
+  .read h2 { margin: 0 0 14px; font-size: 20px; font-weight: 600; }
+  .read .fr { display: flex; gap: 12px; align-items: center; margin-bottom: 18px; }
+  .read .fr .av { width: 40px; height: 40px; border-radius: 50%; background: #8764b8; color: #fff; display: grid; place-items: center; font-weight: 600; }
+  .read .fr small { display: block; color: #616161; font-size: 12px; }
+  .read p { line-height: 21px; margin: 0 0 12px; color: #333; }
+  #toast { position: fixed; right: 12px; bottom: 12px; width: 364px; background: #f9f9f9; border: 1px solid #d6d6d6; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.22); padding: 12px 14px; font-size: 13px; visibility: hidden; z-index: 9; }
+  #toast.show { visibility: visible; }
+  #toast .app { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #424242; margin-bottom: 10px; height: auto; }
+  #toast .app i { width: 16px; height: 16px; border-radius: 3px; background: #0f6cbd; display: block; }
+  #toast .app span { margin-left: auto; letter-spacing: 2px; }
+  #toast .row { display: flex; gap: 12px; }
+  #toast .av { width: 36px; height: 36px; border-radius: 50%; flex: none; display: grid; place-items: center; color: #fff; font-weight: 600; font-size: 12px; }
+  #toast b { display: block; } #toast .pv { color: #424242; }
+</style>
+<script src="demo-contract.js"></script>
+</head>
+<body>
+<div class="brand"><b>Outlook</b><div class="s">⌕ Search</div><div class="r"><span>📅</span><span>🔔</span><span>⚙</span><span class="av">JA</span></div></div>
+<div class="app">
+  <div class="rail"><span class="on">✉</span><span>📅</span><span>👥</span><span>📎</span><span>✓</span><span>⋯</span></div>
+  <div class="wrapc">
+    <div class="ribbon"><div class="tabs"><span>☰</span><span class="on">Home</span><span>View</span><span>Help</span></div><div class="cmds"><span class="nm">✉ New mail ⌄</span><span>🗑 Delete</span><span>🗄 Archive</span><span>⚑ Report</span><span>↩ Reply</span><span>↩↩ Reply all</span><span>↪ Forward</span><span>📁 Move to</span><span>✉ Read / Unread</span><span>⋯</span></div></div>
+    <div class="panes">
+      <div id="folders">
+        <div class="h">⌄ Favorites</div>
+        <div class="f on">📥 Inbox<span class="n" id="inbox-n">3</span></div>
+        <div class="f">➤ Sent Items</div>
+        <div class="f">✎ Drafts<span class="n" style="color:#616161;font-weight:400">1</span></div>
+        <div class="h" style="margin-top:8px">⌄ jordan.avery@northwind.dev</div>
+        <div class="f">📥 Inbox</div><div class="f">✎ Drafts</div><div class="f">➤ Sent Items</div><div class="f">🗑 Deleted Items</div><div class="f">⚠ Junk Email</div><div class="f">🗄 Archive</div><div class="f">📝 Notes</div>
+      </div>
+      <div class="list">
+        <div class="lt"><span class="on">Focused</span><span id="other-tab">Other</span><span class="r">⚲ ⇅</span></div>
+        <div id="list"></div>
+      </div>
+      <div class="read">
+        <h2>Q1 roadmap review – notes</h2>
+        <div class="fr"><span class="av">ML</span><div>Marcus Lee<small>To: Jordan Avery; Platform Team</small></div><small style="margin-left:auto">Thu 12/3/2026 4:12 PM</small></div>
+        <p>Hi all,</p><p>Thanks for the time today. Notes and owners are below; please flag anything I missed by Friday.</p><p>1. Payments v2 migration – Jordan / Priya<br>2. Search latency budget – Dana<br>3. Hiring plan for H1 – Marcus</p><p>Marcus</p>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="toast"><div class="app"><i></i>Outlook<span>⋯ ✕</span></div><div class="row"><span class="av" id="tav"></span><div><b id="tw"></b><div id="ts"></div><div class="pv" id="tp"></div></div></div></div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const COL = { 'Priya Shah': '#c239b3', 'Marcus Lee': '#8764b8', 'GitHub': '#24292f', 'Dana Wu': '#ca5010', 'Jira': '#0052cc', 'Sam Okafor': '#038387', 'Microsoft Teams': '#5b5fc7' };
+  const ini = w => w.split(' ').map(x => x[0]).join('').slice(0, 2);
+  const mail = [
+    ['Marcus Lee', 'Q1 roadmap review – notes', 'Hi all, Thanks for the time today. Notes and owners are below…', 'Thu 4:12 PM', false, true],
+    ['Jira', '[PAY-412] Ledger writer retries on 409', 'Sam Okafor changed the status to In Review…', 'Thu 2:40 PM', false],
+    ['Dana Wu', 'Search latency budget', 'Sharing the draft numbers before Monday – p95 target of 180 ms…', 'Thu 11:05 AM', false],
+    ['GitHub', '[northwind/payments] CI passed on main', 'All checks have passed for commit 8f2c1e4…', 'Thu 9:30 AM', true],
+    ['Sam Okafor', 'Lunch Friday?', 'Thinking the ramen place on 3rd, 12:30?', 'Wed', true],
+    ['Microsoft Teams', 'You have 2 missed messages', 'Priya Shah and 1 other sent you messages in Teams…', 'Wed', true],
+  ];
+  let unread = 3;
+  const row = ([who, sub, pv, t, un, sel], id) => `<div class="m${un ? ' unread' : ''}${sel ? ' sel' : ''}"${id ? ` id="${id}"` : ''}><span class="av" style="background:${COL[who]}">${ini(who)}</span><div class="b"><div class="l1"><span class="who">${who}</span><span class="t">${t}</span></div><div class="sub">${sub}</div><div class="pv">${pv}</div></div></div>`;
+  const paint = () => {
+    $('list').innerHTML = mail.slice(0, 9).map(m => row(m, m[6])).join('');
+    $('inbox-n').textContent = unread || '';
+  };
+  // How much is unread at load varies (1–8; older unread mail sits further down the inbox).
+  unread = 1 + Math.floor(Math.random() * 8);
+  [1, 2, 3, 4, 5].forEach((i, k) => { mail[i][4] = k < unread; });
+  paint();
+  const clock = () => { const d = new Date(Date.UTC(2026, 11, 4, 14, 22) + (Date.now() - loadedAt)); return `${d.getUTCHours() % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, '0')} ${d.getUTCHours() < 12 ? 'AM' : 'PM'}`; };
+  const loadedAt = Date.now();
+  let toastT;
+  const toast = (who, sub, pv) => {
+    $('tav').textContent = ini(who); $('tav').style.background = COL[who];
+    $('tw').textContent = who; $('ts').textContent = sub; $('tp').textContent = pv;
+    $('toast').classList.add('show'); $('toast').dataset.who = who;
+    clearTimeout(toastT); toastT = setTimeout(() => { $('toast').classList.remove('show'); $('toast').dataset.who = ''; }, 7000);
+  };
+  const arrive = (m, id) => { m[4] = true; m[3] = clock(); if (id) m[6] = id; mail.unshift(m); unread++; paint(); toast(m[0], m[1], m[2]); };
+  const NOISE = [
+    ['Jira', '[PAY-418] Refund sync flaky on staging', 'Leo Park created an issue and assigned it to you…'],
+    ['GitHub', '[northwind/payments] Review requested on #2231', 'Marcus Lee requested your review on: Idempotency keys for…'],
+    ['Dana Wu', 'RE: Search latency budget', 'Looks good to me, one note on the cache warmup…'],
+    ['Sam Okafor', 'RE: Lunch Friday?', 'Works for me 👍'],
+  ];
+  let k = 0;
+  // Mail now and then while it holds (and runs); you read some of it now and then.
+  setInterval(() => {
+    if (Math.random() < 0.006) arrive([...NOISE[k++ % NOISE.length]]);
+    if (Math.random() < 0.01 && unread > 1) { const m = mail.find(x => x[4] && !x[6]); if (m) { m[4] = false; unread--; paint(); } }
+  }, 1000);
+
+  demo.onStart = durationMs => {
+    setTimeout(() => {
+      if (demo.outcome === 'other') {
+        $('other-tab').classList.add('unr'); $('other-tab').textContent = 'Other (1)';
+        arrive(['GitHub', '[northwind/payments] CI passed on main', 'All checks have passed for commit 1a9d07b…']);
+      } else {
+        arrive(['Priya Shah', 'RE: Signed MSA – Northwind', "Hi Jordan, attached is the countersigned MSA. Let me know if legal needs anything else…"], 'priya');
+      }
+      demo.trigger();
+    }, durationMs);
+  };
+</script>
+</body>
+</html>

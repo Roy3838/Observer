@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<!-- A Grafana dashboard (dark theme, v12/13 look) for payments-api in production: stat panels
+     (CPU Busy, RAM Used, Request Rate, p95 Latency) colored by threshold (base green #73BF69, red
+     #F2495C from 80), a "CPU Usage" time series with a dashed red threshold line at 80% and a faint
+     red region above it, and an "Alert rules" list whose state tags read Normal / Pending / Firing.
+     Colors, sizes and strings follow Grafana's source (palette.ts, createColors.ts, PanelChrome.tsx,
+     UPlotThresholds.ts, RefreshPicker.tsx, alerting StateTag.tsx). Holds normal (CPU ~35–55%, a point
+     every 5 s) until the suite starts it, then ends by ?outcome=: fail, CPU climbs past 80%, the stat
+     turns red, HighCPUUsage goes Pending and a minute later Firing; spike, CPU pokes just over 80%,
+     the rule goes Pending, then CPU drops back and it returns to Normal without firing (a near miss). -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>payments-api / Production - Dashboards - Grafana</title>
+<link rel="stylesheet" href="fonts/inter.css">
+<link rel="stylesheet" href="fonts/roboto-mono.css">
+<link rel="stylesheet" href="fonts/material-symbols.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; overflow: hidden; background: #111217; color: rgb(204,204,220); font-family: Inter, Helvetica, Arial, sans-serif; font-size: 14px; display: flex; flex-direction: column; }
+  .ms { font-family: 'Material Symbols Outlined'; font-size: 18px; line-height: 1; font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20; }
+  .nav { height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-bottom: 1px solid rgba(204,204,220,.12); background: #181b1f; flex: none; }
+  .nav .logo { width: 22px; height: 22px; border-radius: 50%; background: conic-gradient(#f05a28, #fbca0a, #f05a28); }
+  .nav .crumbs { display: flex; gap: 6px; align-items: center; color: rgba(204,204,220,.65); }
+  .nav .crumbs b { color: rgb(204,204,220); font-weight: 500; }
+  .nav .search { margin-left: auto; width: 320px; height: 28px; border: 1px solid rgba(204,204,220,.2); border-radius: 6px; display: flex; align-items: center; padding: 0 8px; gap: 6px; color: rgba(204,204,220,.45); font-size: 13px; }
+  .nav .search kbd { margin-left: auto; font-family: Inter; font-size: 11px; border: 1px solid rgba(204,204,220,.2); border-radius: 3px; padding: 0 4px; }
+  .nav .r { margin-left: 16px; display: flex; gap: 14px; align-items: center; color: rgba(204,204,220,.65); }
+  .nav .av { width: 24px; height: 24px; border-radius: 50%; background: #3d71d9; color: #fff; display: grid; place-items: center; font-size: 11px; }
+  .ctl { height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 16px; flex: none; }
+  .var { display: flex; height: 32px; border: 1px solid rgba(204,204,220,.2); border-radius: 6px; overflow: hidden; font-size: 13px; }
+  .var span { padding: 0 10px; display: flex; align-items: center; }
+  .var span:first-child { background: #22252b; border-right: 1px solid rgba(204,204,220,.2); }
+  .ctl .r { margin-left: auto; display: flex; gap: 8px; }
+  .btn { height: 32px; border: 1px solid rgba(204,204,220,.2); border-radius: 6px; display: flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 13px; background: #181b1f; }
+  .btn.p { background: #3d71d9; border-color: #3d71d9; color: #fff; }
+  .grid { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: 150px 1fr 170px; gap: 8px; padding: 0 16px 16px; min-height: 0; }
+  .panel { background: #181b1f; border: 1px solid rgba(204,204,220,.12); border-radius: 10px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .panel .h { height: 40px; display: flex; align-items: center; padding: 0 12px; font-size: 14px; font-weight: 500; letter-spacing: .15px; flex: none; }
+  .stat { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 0 12px 10px; position: relative; }
+  .stat .v { font-size: 44px; font-weight: 500; line-height: 1; z-index: 1; }
+  .stat .v small { font-size: 26px; }
+  .stat svg { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 55%; }
+  .ts { grid-column: 1 / 4; }
+  .alerts { grid-column: 4; grid-row: 2 / 4; }
+  .logs { grid-column: 1 / 4; }
+  .chart { flex: 1; position: relative; min-height: 0; margin: 0 12px; }
+  .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .axis { font-family: Inter; font-size: 11px; fill: rgba(204,204,220,.65); }
+  .legend { height: 26px; display: flex; gap: 16px; align-items: center; padding: 0 12px 8px; font-size: 12px; color: rgba(204,204,220,.65); flex: none; }
+  .legend i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+  .rule { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-top: 1px solid rgba(204,204,220,.08); font-size: 13px; }
+  .rule .top { display: flex; align-items: center; gap: 8px; }
+  .tag { border-radius: 6px; padding: 1px 8px; font-size: 12px; font-weight: 700; color: #fff; }
+  .tag.normal { background: #1a7f4b; }
+  .tag.pending { background: #ff9900; color: #111217; }
+  .tag.firing { background: #d10e5c; }
+  .rule .sub { color: rgba(204,204,220,.65); font-size: 12px; }
+  .rule a { color: #6e9fff; font-size: 12px; }
+  .loglines { flex: 1; overflow: hidden; padding: 0 12px 8px; font-family: 'Roboto Mono', monospace; font-size: 12px; line-height: 20px; color: rgba(204,204,220,.85); }
+  .loglines .lvl { color: #73bf69; }
+  .loglines .lvl.w { color: #fade2a; }
+</style>
+<script src="demo-contract.js" data-outcome="fail"></script>
+</head>
+<body>
+<div class="nav">
+  <span class="ms">menu</span><span class="logo"></span>
+  <div class="crumbs">Home<span>›</span>Dashboards<span>›</span><b>payments-api / Production</b><span class="ms" style="font-size:16px">star</span></div>
+  <div class="search"><span class="ms" style="font-size:16px">search</span>Search or jump to...<kbd>ctrl+k</kbd></div>
+  <div class="r"><span class="ms">add</span><span class="ms">help</span><span class="ms">rss_feed</span><span class="av">JL</span></div>
+</div>
+<div class="ctl">
+  <div class="var"><span>datasource</span><span>Prometheus ▾</span></div>
+  <div class="var"><span>namespace</span><span>payments ▾</span></div>
+  <div class="var"><span>pod</span><span>All ▾</span></div>
+  <div class="r">
+    <span class="btn"><span class="ms" style="font-size:16px">schedule</span>Last 15 minutes ▾</span>
+    <span class="btn"><span class="ms" style="font-size:16px">refresh</span>5s ▾</span>
+    <span class="btn">Edit</span><span class="btn">Export ▾</span><span class="btn p">Share</span>
+  </div>
+</div>
+<div class="grid">
+  <div class="panel" id="p-cpu"><div class="h">CPU Busy</div><div class="stat"><div class="v" id="cpu">41.2<small>%</small></div><svg id="spark-cpu" preserveAspectRatio="none" viewBox="0 0 100 40"></svg></div></div>
+  <div class="panel"><div class="h">RAM Used</div><div class="stat"><div class="v" id="ram" style="color:#73bf69">61.4<small>%</small></div><svg id="spark-ram" preserveAspectRatio="none" viewBox="0 0 100 40"></svg></div></div>
+  <div class="panel"><div class="h">Request Rate</div><div class="stat"><div class="v" id="rps" style="color:#73bf69">1.24<small> K</small></div><svg id="spark-rps" preserveAspectRatio="none" viewBox="0 0 100 40"></svg></div></div>
+  <div class="panel"><div class="h">p95 Latency</div><div class="stat"><div class="v" id="p95" style="color:#73bf69">245<small> ms</small></div><svg id="spark-p95" preserveAspectRatio="none" viewBox="0 0 100 40"></svg></div></div>
+  <div class="panel ts" id="p-ts"><div class="h">CPU Usage</div><div class="chart" id="chart"><svg id="ts"></svg></div><div class="legend"><span><i style="background:#73bf69"></i>payments-api</span><span><i style="background:#f2495c"></i>threshold 80%</span></div></div>
+  <div class="panel alerts"><div class="h">Alert rules</div>
+    <div class="rule" id="rule-cpu"><div class="top"><span class="tag normal" id="cpu-tag">Normal</span><b>HighCPUUsage</b></div><div class="sub" id="cpu-sub">payments-api · CPU &gt; 80% for 1m</div><a>View alert rule</a></div>
+    <div class="rule"><div class="top"><span class="tag normal">Normal</span><b>API p95 latency &gt; 500ms</b></div><div class="sub">payments-api · for 5m</div><a>View alert rule</a></div>
+    <div class="rule"><div class="top"><span class="tag normal">Normal</span><b>PodRestarts</b></div><div class="sub">namespace payments · for 0s</div><a>View alert rule</a></div>
+    <div class="rule"><div class="top"><span class="tag normal">Normal</span><b>DiskPressure</b></div><div class="sub">node-exporter · for 10m</div><a>View alert rule</a></div>
+  </div>
+  <div class="panel logs"><div class="h">Logs</div><div class="loglines" id="logs"></div></div>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const N = 180;               // 15 min of 5 s points
+  const cpu = [], ram = [], rps = [], p95 = [];
+  let level = 45, state = 'normal';
+  const noise = a => (Math.random() - .5) * a;
+  for (let i = 0; i < N; i++) { cpu.push(42 + noise(14)); ram.push(61 + noise(2)); rps.push(1.2 + noise(.2)); p95.push(240 + noise(40)); }
+  const t0 = Date.UTC(2026, 9, 12, 14, 12), loadedAt = Date.now();
+  const hhmm = ms => { const d = new Date(ms); return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
+  const spark = (id, arr, color, lo, hi) => {
+    const pts = arr.slice(-40).map((v, i) => `${i * 100 / 39},${40 - (v - lo) / (hi - lo) * 38}`).join(' ');
+    $(id).innerHTML = `<polygon points="0,40 ${pts} 100,40" fill="${color}" opacity=".18"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`;
+  };
+  const LOGS = ['POST /v1/charges 200 41ms', 'GET /v1/customers/cus_8812 200 12ms', 'POST /v1/refunds 201 88ms', 'GET /healthz 200 1ms', 'POST /v1/charges 200 57ms', 'GET /v1/invoices?limit=20 200 33ms'];
+  const logs = [];
+  const paint = () => {
+    const v = cpu[cpu.length - 1], red = v >= 80;
+    $('cpu').innerHTML = `${v.toFixed(1)}<small>%</small>`;
+    $('cpu').style.color = red ? '#f2495c' : '#73bf69';
+    spark('spark-cpu', cpu, red ? '#f2495c' : '#73bf69', 0, 100);
+    spark('spark-ram', ram, '#73bf69', 50, 70);
+    spark('spark-rps', rps, '#73bf69', .8, 1.6);
+    spark('spark-p95', p95, '#73bf69', 150, 350);
+    $('ram').innerHTML = `${ram[N - 1].toFixed(1)}<small>%</small>`;
+    $('rps').innerHTML = `${rps[N - 1].toFixed(2)}<small> K</small>`;
+    $('p95').innerHTML = `${Math.round(p95[N - 1])}<small> ms</small>`;
+    // The time series: y 0–100%, the threshold at 80 (dashed red, faint red region above).
+    const box = $('chart').getBoundingClientRect(), W = box.width, H = box.height, L = 36, B = 18;
+    const x = i => L + i * (W - L) / (N - 1), y = val => (H - B) * (1 - val / 100);
+    const now = t0 + (Date.now() - loadedAt);
+    let g = '';
+    for (const t of [0, 25, 50, 75, 100]) g += `<line x1="${L}" x2="${W}" y1="${y(t)}" y2="${y(t)}" stroke="rgba(204,204,220,.08)"/><text class="axis" x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${t}%</text>`;
+    for (let k = 0; k <= 5; k++) { const i = Math.round(k * (N - 1) / 5); g += `<text class="axis" x="${x(i)}" y="${H - 2}" text-anchor="middle">${hhmm(now - (N - 1 - i) * 5000)}</text>`; }
+    g += `<rect x="${L}" y="${y(100)}" width="${W - L}" height="${y(80) - y(100)}" fill="#f2495c" opacity=".15"/>`;
+    g += `<line x1="${L}" x2="${W}" y1="${y(80)}" y2="${y(80)}" stroke="#f2495c" stroke-width="2" stroke-dasharray="10 10" opacity=".7"/>`;
+    const pts = cpu.map((val, i) => `${x(i).toFixed(1)},${y(val).toFixed(1)}`).join(' ');
+    g += `<polygon points="${L},${y(0)} ${pts} ${W},${y(0)}" fill="#73bf69" opacity=".12"/><polyline points="${pts}" fill="none" stroke="#73bf69" stroke-width="1.5"/>`;
+    $('ts').innerHTML = g;
+    $('ts').dataset.peak = Math.max(...cpu).toFixed(1);
+    const tag = $('cpu-tag');
+    tag.className = `tag ${state}`;
+    tag.textContent = { normal: 'Normal', pending: 'Pending', firing: 'Firing' }[state];
+    $('cpu-sub').innerHTML = state === 'firing' ? 'payments-api · Firing for ' + Math.max(0, Math.floor((Date.now() - firedAt) / 60000)) + 'm' : 'payments-api · CPU &gt; 80% for 1m';
+    $('logs').innerHTML = logs.slice(-8).map(l => `<div>${l}</div>`).join('');
+  };
+  let firedAt = 0;
+  const step = () => {
+    cpu.shift(); cpu.push(Math.max(2, Math.min(99, level + noise(10))));
+    ram.shift(); ram.push(61 + noise(2)); rps.shift(); rps.push(1.2 + noise(.2) + (level - 45) / 120); p95.shift(); p95.push(240 + noise(40) + Math.max(0, level - 60) * 4);
+    const d = new Date(t0 + (Date.now() - loadedAt));
+    logs.push(`<span>${d.toISOString().slice(11, 19)}</span> <span class="lvl${Math.random() < .1 ? ' w' : ''}">${Math.random() < .1 ? 'warn' : 'info'}</span> ${LOGS[Math.floor(Math.random() * LOGS.length)]}`);
+    paint();
+  };
+  paint();
+  // Holding: CPU wanders 35–55%, a point every 5 s (the 5s refresh).
+  let hold = setInterval(() => { level = 45 + Math.sin((Date.now() - loadedAt) / 90000) * 6; step(); }, 5000);
+
+  demo.onStart = durationMs => {
+    clearInterval(hold);
+    const at = Date.now(), from = level, spike = demo.outcome === 'spike';
+    let pendingAt = 0, done = false;
+    const tick = setInterval(() => {
+      const f = (Date.now() - at) / durationMs;
+      if (!spike) level = from + (91 - from) * Math.min(f / 0.85, 1);          // fail: climbs past 80, stays up
+      else level = f < 1 ? from + (74 - from) * f : f < 1 + 40000 / durationMs ? 86 : 55; // spike: ~40 s just over 80, then back down
+      if (spike && level === 86) level = 86 + noise(4);
+      step();
+      const over = cpu[N - 1] >= 80 || (spike && f >= 1 && f < 1 + 40000 / durationMs);
+      if (state === 'normal' && over && f > 0.5) { state = 'pending'; pendingAt = Date.now(); paint(); if (spike && !done) { done = true; demo.trigger(); } }
+      else if (state === 'pending' && !spike && Date.now() - pendingAt >= 60000 && Date.now() - at >= durationMs) { state = 'firing'; firedAt = Date.now(); paint(); if (!done) { done = true; demo.trigger(); } }
+      else if (state === 'pending' && spike && level < 80) { state = 'normal'; paint(); }
+    }, 5000);
+  };
+  addEventListener('resize', paint);
+</script>
+</body>
+</html>

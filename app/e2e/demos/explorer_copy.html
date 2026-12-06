@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<!-- Windows 11 File Explorer copying 128 photos from Downloads to a USB drive, with the copy dialog
+     in "More details": caption "47% complete", "Copying 128 items from Downloads to Backup (E:)", the
+     big "47% complete", pause and cancel buttons, the speed graph (green, #06B025) with "Speed: 112
+     MB/s", "Name:", "Time remaining:", "Items remaining: 64 (3.21 GB)" and "Fewer details". Strings
+     and layout come from Microsoft Learn / support pages and screenshots of the Windows 10/11 copy
+     dialog; set in Selawik (the open Segoe UI stand-in). Holds copying slowly (stalling now and then) until the suite starts
+     it, then ends by ?outcome=: success, the dialog closes; fail, "1 Interrupted Action" / "There is
+     not enough space on Backup (E:)." / "You need an additional 2.41 GB to copy these files.";
+     conflict, "Replace or Skip Files" / "The destination already has a file named …" (the copy
+     waits for an answer). -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Backup (E:) - File Explorer</title>
+<link rel="stylesheet" href="fonts/selawik.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; overflow: hidden; background: #202020; font-family: Selawik, "Segoe UI", sans-serif; font-size: 13px; color: #1b1b1b; }
+  .ex { position: absolute; inset: 0; background: #f3f3f3; display: flex; flex-direction: column; }
+  .tabs { height: 40px; display: flex; align-items: flex-end; padding-left: 8px; gap: 2px; background: #e8e8e8; }
+  .tab { height: 34px; width: 230px; background: #f9f9f9; border-radius: 8px 8px 0 0; display: flex; align-items: center; gap: 8px; padding: 0 12px; }
+  .tabs .caps { margin-left: auto; display: flex; align-self: flex-start; }
+  .tabs .caps span { width: 46px; height: 32px; display: grid; place-items: center; }
+  .addr { height: 46px; background: #f9f9f9; display: flex; align-items: center; gap: 14px; padding: 0 14px; border-bottom: 1px solid #e5e5e5; }
+  .addr .bar { flex: 1; height: 32px; border-radius: 4px; background: #fff; border: 1px solid #e5e5e5; display: flex; align-items: center; padding: 0 10px; gap: 8px; }
+  .addr .srch { width: 240px; height: 32px; border-radius: 4px; background: #fff; border: 1px solid #e5e5e5; display: flex; align-items: center; padding: 0 10px; color: #777; }
+  .cmd { height: 46px; background: #f9f9f9; display: flex; align-items: center; gap: 22px; padding: 0 18px; border-bottom: 1px solid #e5e5e5; color: #333; }
+  .cmd .new { background: #fff; border: 1px solid #e5e5e5; border-radius: 4px; padding: 5px 12px; }
+  .body { flex: 1; display: flex; min-height: 0; background: #fff; }
+  .side { width: 220px; padding: 10px 8px; border-right: 1px solid #eee; color: #333; }
+  .side div { height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: 4px; }
+  .side div.on { background: #e5f3ff; }
+  .files { flex: 1; padding: 6px 14px; }
+  .fh { display: grid; grid-template-columns: 1fr 180px 140px 100px; color: #555; height: 30px; align-items: center; border-bottom: 1px solid #eee; }
+  .f { display: grid; grid-template-columns: 1fr 180px 140px 100px; height: 30px; align-items: center; color: #222; }
+  .f span:not(:first-child) { color: #666; }
+  .status { height: 26px; background: #f9f9f9; border-top: 1px solid #e5e5e5; display: flex; align-items: center; padding: 0 14px; color: #555; font-size: 12px; }
+  .shade { position: absolute; inset: 0; }
+  #dlg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -46%); width: 480px; height: 336px; background: #fff; border: 1px solid #bbb; border-radius: 8px; box-shadow: 0 16px 48px rgba(0,0,0,.35); overflow: hidden; }
+  #dlg .cap { height: 32px; display: flex; align-items: center; padding-left: 12px; gap: 8px; font-size: 12px; background: #f3f3f3; }
+  #dlg .cap .x { margin-left: auto; display: flex; }
+  #dlg .cap .x span { width: 46px; height: 32px; display: grid; place-items: center; }
+  #dlg .pane { padding: 14px 22px; }
+  .from { color: #1b1b1b; }
+  .from b { color: #0067c0; font-weight: 400; }
+  .big { display: flex; align-items: center; margin-top: 8px; font-size: 20px; color: #1b1b1b; }
+  .big .ctl { margin-left: auto; display: flex; gap: 6px; }
+  .big .ctl span { width: 30px; height: 30px; border-radius: 4px; display: grid; place-items: center; font-size: 13px; border: 1px solid #ddd; }
+  .graph { margin-top: 12px; height: 92px; border: 1px solid #d0d0d0; position: relative; background: #fff; }
+  .graph svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .graph .sp { position: absolute; right: 8px; top: 6px; font-size: 12px; }
+  .det { margin-top: 10px; line-height: 20px; }
+  .det span { display: inline-block; width: 120px; color: #555; }
+  .fewer { margin-top: 8px; color: #333; }
+  .dlg2 h2 { margin: 2px 0 10px; font-size: 18px; font-weight: 400; color: #1e3287; }
+  .dlg2 .opt { display: flex; gap: 12px; align-items: center; padding: 10px 12px; margin-top: 6px; border-radius: 4px; }
+  .dlg2 .opt:hover { background: #e5f3ff; }
+  .dlg2 .opt i { font-style: normal; color: #0067c0; font-size: 16px; }
+  .dlg2 .btns { position: absolute; right: 18px; bottom: 16px; display: flex; gap: 8px; }
+  .dlg2 .btn { height: 30px; padding: 0 18px; border: 1px solid #ccc; border-radius: 4px; display: grid; place-items: center; background: #fdfdfd; }
+  .dlg2 .warn { display: flex; gap: 14px; align-items: flex-start; margin-top: 8px; }
+  .dlg2 .warn .ic { font-size: 30px; color: #c42b1c; line-height: 1; }
+  .dlg2 .drv { display: flex; gap: 12px; align-items: center; margin-top: 16px; }
+  .dlg2 .drv .d { width: 40px; height: 30px; border: 1px solid #999; border-radius: 3px; background: #eee; }
+  .dlg2 .dbar { width: 200px; height: 14px; border: 1px solid #bbb; background: #e6e6e6; margin-top: 4px; }
+  .dlg2 .dbar i { display: block; height: 100%; width: 99%; background: #da2626; }
+  .more { position: absolute; left: 22px; bottom: 18px; color: #333; }
+</style>
+<script src="demo-contract.js"></script>
+</head>
+<body>
+<div class="ex">
+  <div class="tabs"><div class="tab">💾 Backup (E:)<span style="margin-left:auto">✕</span></div><span style="padding:0 10px 8px">+</span><div class="caps"><span>—</span><span>☐</span><span>✕</span></div></div>
+  <div class="addr"><span>← → ↑ ↻</span><div class="bar">🖥 › This PC › Backup (E:) ›</div><div class="srch">Search Backup (E:)</div></div>
+  <div class="cmd"><span class="new">⊕ New ⌄</span><span>✂</span><span>⧉</span><span>📋</span><span>✎</span><span>⤴</span><span>🗑</span><span>⇅ Sort ⌄</span><span>☰ View ⌄</span><span>···</span></div>
+  <div class="body">
+    <div class="side"><div>🏠 Home</div><div>🖼 Gallery</div><div>☁ OneDrive</div><div style="margin-top:10px">🖥 Desktop</div><div>⬇ Downloads</div><div>📄 Documents</div><div>🖼 Pictures</div><div style="margin-top:10px">💻 This PC</div><div class="on">💾 Backup (E:)</div><div>🌐 Network</div></div>
+    <div class="files">
+      <div class="fh"><span>Name</span><span>Date modified</span><span>Type</span><span>Size</span></div>
+      <div class="f"><span>📁 Camera Roll 2025</span><span>3/14/2026 6:02 PM</span><span>File folder</span><span></span></div>
+      <div class="f"><span>📁 Taxes</span><span>4/2/2026 9:48 AM</span><span>File folder</span><span></span></div>
+      <div class="f"><span>📁 Phone backup</span><span>10/19/2026 8:15 PM</span><span>File folder</span><span></span></div>
+      <div class="f"><span>📁 Trip photos</span><span>11/30/2026 10:21 PM</span><span>File folder</span><span></span></div>
+    </div>
+  </div>
+  <div class="status">4 items</div>
+</div>
+<div id="dlg">
+  <div class="cap"><span>⧉</span><span id="title">12% complete</span><div class="x"><span>—</span><span>☐</span><span>✕</span></div></div>
+  <div class="pane" id="pane"></div>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const ITEMS = 128, GB = 6.42;
+  let pct = 12, speed = 18, hist = Array.from({ length: 60 }, () => null);
+  const names = n => `IMG_${2000 + n}.jpg`;
+  const progress = () => {
+    const done = Math.floor(ITEMS * pct / 100), left = ITEMS - done, leftGb = (GB * (100 - pct) / 100);
+    const secs = leftGb * 1024 / Math.max(speed, 1);
+    const tr = secs > 90 ? `About ${Math.round(secs / 60)} minutes` : secs > 45 ? 'About 1 minute' : `About ${Math.max(5, Math.round(secs / 5) * 5)} seconds`;
+    hist.push(speed); hist.shift();
+    const pts = hist.map((v, i) => v === null ? null : `${i / 59 * 100},${100 - Math.min(v, 140) / 140 * 100}`).filter(Boolean);
+    const area = pts.length ? `<polygon points="${pts[0].split(',')[0]},100 ${pts.join(' ')} ${pts[pts.length - 1].split(',')[0]},100" fill="#06b025" fill-opacity=".35" stroke="#06b025" stroke-width="1" vector-effect="non-scaling-stroke"/>` : '';
+    $('title').textContent = `${pct}% complete`;
+    $('pane').innerHTML = `<div class="from">Copying ${ITEMS} items from <b>Downloads</b> to <b>Backup (E:)</b></div>
+      <div class="big" id="big">${pct}% complete<div class="ctl"><span>⏸</span><span>✕</span></div></div>
+      <div class="graph"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><rect x="0" y="0" width="${pct}" height="100" fill="#06b025" fill-opacity=".12"/>${area}</svg><span class="sp">Speed: ${Math.round(speed)} MB/s</span></div>
+      <div class="det"><div><span>Name:</span>${names(done + 1)}</div><div><span>Time remaining:</span>${tr}</div><div><span>Items remaining:</span>${left} (${leftGb.toFixed(2)} GB)</div></div>
+      <div class="fewer">⌃ Fewer details</div>`;
+    $('dlg').dataset.pct = pct;
+  };
+  progress();
+  // Holding: a slow USB 2 stick, ~18 MB/s.
+  let acc = 12;
+  // It stalls now and then (a slow file, the stick's cache flushing): the speed drops near 0 for 15–40 s.
+  let stall = 0;
+  const hold = setInterval(() => {
+    if (stall > 0) stall--; else if (Math.random() < 0.02) stall = 15 + Math.floor(Math.random() * 25);
+    speed = stall > 0 ? 0.1 + Math.random() * 0.3 : 15 + Math.random() * 6;
+    acc += speed / (GB * 1024) * 100; pct = Math.min(40, Math.floor(acc)); progress();
+  }, 1000);
+
+  demo.onStart = durationMs => {
+    clearInterval(hold);
+    const at = Date.now(), from = pct, o = demo.outcome;
+    const upTo = o === 'fail' ? 99 : o === 'conflict' ? 62 : 100;
+    // One 20 s stall somewhere in the middle; the rest of the copy makes up for it.
+    const STALL = 20, secs = durationMs / 1000, stallAt = secs * (0.2 + Math.random() * 0.4);
+    const rate = (upTo - from) / Math.max(1, secs - STALL);
+    let done = from;
+    const tick = setInterval(() => {
+      const el = (Date.now() - at) / 1000, f = Math.min(el / secs, 1);
+      const stalled = el > stallAt && el <= stallAt + STALL;
+      if (!stalled) done = Math.min(upTo, done + rate);
+      if (f >= 1) done = upTo;
+      speed = stalled ? 0.1 + Math.random() * 0.3 : Math.max(4, rate / 100 * GB * 1024 * (0.8 + Math.random() * 0.4));
+      pct = Math.floor(done); progress();
+      if (f < 1) return;
+      clearInterval(tick);
+      if (o === 'fail') {
+        $('title').textContent = '1 Interrupted Action';
+        $('pane').className = 'pane dlg2';
+        $('pane').innerHTML = `<div class="warn"><span class="ic">⊗</span><div><h2 style="margin-top:0">There is not enough space on Backup (E:).</h2>You need an additional 2.41 GB to copy these files.</div></div>
+          <div class="drv"><span class="d"></span><div>Backup (E:)<br><span style="color:#555">Space free: 12.0 MB</span><div class="dbar"><i></i></div></div></div>
+          <div class="btns"><span class="btn">Try Again</span><span class="btn">Cancel</span></div><span class="more">⌄ More details</span>`;
+        $('dlg').dataset.pct = '';
+      } else if (o === 'conflict') {
+        const n = names(Math.floor(ITEMS * pct / 100) + 1);
+        $('title').textContent = 'Replace or Skip Files';
+        $('pane').className = 'pane dlg2';
+        $('pane').innerHTML = `<div class="from">Copying ${ITEMS} items from <b>Downloads</b> to <b>Backup (E:)</b></div>
+          <h2 style="margin-top:12px">The destination already has a file named "${n}"</h2>
+          <div class="opt"><i>✓</i>Replace the file in the destination</div>
+          <div class="opt"><i>↷</i>Skip this file</div>
+          <div class="opt"><i>⧉</i>Compare info for both files</div><span class="more">⌄ More details</span>`;
+        $('dlg').dataset.pct = '';
+      } else {
+        $('dlg').remove();
+        document.querySelector('.files').insertAdjacentHTML('beforeend', [2001, 2002, 2003, 2004].map(n => `<div class="f"><span>🖼 IMG_${n}.jpg</span><span>12/5/2026 3:14 PM</span><span>JPG File</span><span>${(4.2 + (n % 7) * .4).toFixed(1)} MB</span></div>`).join(''));
+        document.querySelector('.status').textContent = '132 items';
+      }
+      demo.trigger();
+    }, 1000);
+  };
+</script>
+</body>
+</html>

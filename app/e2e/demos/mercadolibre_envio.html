@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<!-- Mercado Libre (México), "Seguir envío" for a purchase: the yellow header (#fff159) with search
+     and "Luis ˅ | Mis compras | Favoritos ˅", breadcrumb "Compras > Detalle de compra > Seguir
+     envío", the "Estado del envío" card with the headline "Llega hoy" and the green ⚡FULL badge,
+     "Mercado Envios (Prioritario a domicilio)", a stepper ("En preparación · 17 feb 14:37 | Estamos
+     preparando el paquete." → "En camino · Tu paquete está en viaje." → "Llega hoy", grey), and the
+     "Compraste" column. Colors are Andes UI's (link #3483fa, positive #00a650, caution #ff7733,
+     negative #f23d4f, page #ededed); strings come from screenshots of the tracking page and Mercado
+     Libre's help center. Holds "En camino" until the suite starts it, then ends by ?outcome=: success,
+     green "Entregado"; delay, orange "Tu entrega está demorada" (a near miss: still not delivered);
+     fail, red "No pudimos entregar tu paquete" with a "Tengo un problema" button. -->
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Seguir envío | Mercado Libre</title>
+<link rel="stylesheet" href="fonts/open-sans.css">
+<link rel="stylesheet" href="fonts/material-symbols.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; overflow: hidden; background: #ededed; font-family: "Proxima Nova", -apple-system, "Open Sans", Roboto, Arial, sans-serif; color: rgba(0,0,0,.9); font-size: 14px; }
+  .ms { font-family: 'Material Symbols Outlined'; font-size: 20px; line-height: 1; font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 20; }
+  .hdr { background: #fff159; height: 100px; padding: 10px 0 0; }
+  .hdr .in { width: min(1200px, 94%); margin: 0 auto; }
+  .hdr .r1 { display: flex; align-items: center; gap: 30px; height: 46px; }
+  .logo { display: flex; align-items: center; gap: 6px; color: #2d3277; font-weight: 800; font-size: 17px; line-height: 15px; width: 160px; }
+  .logo .hs { width: 46px; height: 32px; border-radius: 50%; background: #fff; border: 2px solid #2d3277; display: grid; place-items: center; font-size: 18px; }
+  .search { flex: 1; max-width: 590px; height: 40px; background: #fff; border-radius: 2px; box-shadow: 0 1px 2px rgba(0,0,0,.2); display: flex; align-items: center; padding: 0 14px; color: rgba(0,0,0,.45); font-size: 15px; }
+  .search .ms { margin-left: auto; color: #666; font-variation-settings: 'FILL' 0; }
+  .promo { font-size: 13px; color: #333; }
+  .hdr .r2 { display: flex; align-items: center; gap: 22px; font-size: 14px; color: rgba(0,0,0,.6); height: 34px; }
+  .hdr .r2 .loc { display: flex; align-items: center; gap: 4px; font-size: 12px; line-height: 14px; width: 160px; white-space: nowrap; }
+  .hdr .r2 > span, .hdr .r2 .nav span { white-space: nowrap; }
+  @media (max-width: 1199px) { .hdr .r2 > span:nth-of-type(n+4) { display: none; } }
+  .hdr .r2 .nav { margin-left: auto; display: flex; gap: 20px; color: #333; }
+  .wrap { width: min(1200px, 94%); margin: 18px auto 0; }
+  .crumb { font-size: 14px; color: rgba(0,0,0,.55); margin-bottom: 14px; }
+  .crumb a { color: #3483fa; }
+  .cols { display: flex; gap: 18px; align-items: flex-start; }
+  .card { background: #fff; border-radius: 6px; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .main { flex: 1; min-width: 0; }
+  .side { width: 330px; flex: none; padding: 20px 22px; }
+  .sec { padding: 22px 26px; border-bottom: 1px solid rgba(0,0,0,.1); }
+  .sec h2 { margin: 0 0 14px; font-size: 18px; font-weight: 600; }
+  #head { display: flex; align-items: center; gap: 12px; height: 96px; }
+  #head > div:first-child { flex: 1; min-width: 0; }
+  #head .btn { flex: none; }
+  #head .t { font-size: 24px; font-weight: 600; }
+  #head .t.pos { color: #00a650; } #head .t.cau { color: #ff7733; } #head .t.neg { color: #f23d4f; }
+  .full { font-size: 13px; font-weight: 800; font-style: italic; color: #00a650; display: flex; align-items: center; }
+  .full .ms { font-size: 16px; }
+  #head .btn { margin-left: auto; height: 40px; padding: 0 22px; border-radius: 6px; background: rgba(65,137,230,.15); color: #3483fa; font-weight: 600; display: grid; place-items: center; }
+  .sub { color: rgba(0,0,0,.55); margin-top: 4px; }
+  .steps { padding: 22px 26px; }
+  .step { display: flex; gap: 16px; position: relative; padding-bottom: 26px; }
+  .step:last-child { padding-bottom: 6px; }
+  .step .dot { width: 14px; height: 14px; border-radius: 50%; background: #00a650; flex: none; margin-top: 3px; position: relative; z-index: 1; }
+  .step::before { content: ''; position: absolute; left: 6px; top: 14px; bottom: 0; width: 2px; background: #00a650; }
+  .step:last-child::before { display: none; }
+  .step.todo .dot { background: #fff; border: 2px solid rgba(0,0,0,.25); }
+  .step.pre::before { background: rgba(0,0,0,.15); }
+  .step .nm { font-weight: 600; font-size: 16px; }
+  .step.todo .nm { color: rgba(0,0,0,.4); }
+  .step .d { color: rgba(0,0,0,.55); font-size: 14px; margin-top: 3px; }
+  .step.cau .dot { background: #ff7733; } .step.neg .dot { background: #f23d4f; }
+  .bought h3 { margin: 0 0 14px; font-size: 16px; font-weight: 600; }
+  .prod { display: flex; gap: 14px; }
+  .prod .img { width: 64px; height: 64px; border: 1px solid rgba(0,0,0,.1); border-radius: 50%; display: grid; place-items: center; font-size: 30px; flex: none; }
+  .prod .n { font-size: 14px; line-height: 18px; }
+  .prod .p { color: rgba(0,0,0,.55); margin-top: 6px; font-size: 13px; }
+  .links { margin-top: 20px; display: flex; flex-direction: column; gap: 14px; color: #3483fa; }
+  .addr { margin-top: 20px; padding-top: 18px; border-top: 1px solid rgba(0,0,0,.1); color: rgba(0,0,0,.55); font-size: 13px; line-height: 19px; }
+  .addr b { color: rgba(0,0,0,.9); font-weight: 600; display: block; margin-bottom: 4px; }
+</style>
+<script src="demo-contract.js"></script>
+</head>
+<body>
+<div class="hdr"><div class="in">
+  <div class="r1"><div class="logo"><span class="hs">🤝</span>mercado<br>libre</div><div class="search">Buscar productos, marcas y más…<span class="ms">search</span></div><div class="promo">Envíos gratis en tu primera compra</div></div>
+  <div class="r2"><div class="loc"><span class="ms" style="font-size:18px;font-variation-settings:'FILL' 0">location_on</span>Enviar a Luis<br>Benito Juárez 03100</div><span>Categorías ˅</span><span>Ofertas</span><span>Cupones</span><span>Supermercado</span><span>Moda</span><span>Vender</span><span>Ayuda</span><div class="nav"><span>Luis ˅</span><span>Mis compras</span><span>Favoritos ˅</span><span class="ms" style="font-variation-settings:'FILL' 0">notifications</span><span class="ms" style="font-variation-settings:'FILL' 0">shopping_cart</span></div></div>
+</div></div>
+<div class="wrap">
+  <div class="crumb"><a>Compras</a> &gt; <a>Detalle de compra</a> &gt; Seguir envío</div>
+  <div class="cols">
+    <div class="card main">
+      <div class="sec" id="status">
+        <h2>Estado del envío</h2>
+        <div id="head"><div><div style="display:flex;align-items:center;gap:12px"><span class="t" id="headline">Llega hoy</span><span class="full" id="fullb"><span class="ms">bolt</span>FULL</span></div><div class="sub" id="headsub">Mercado Envios (Prioritario a domicilio)</div></div><span class="btn" id="problem" style="visibility:hidden">Tengo un problema</span></div>
+      </div>
+      <div class="steps" id="steps">
+        <div class="step"><span class="dot"></span><div><div class="nm">En preparación</div><div class="d">17 feb 14:37 | Estamos preparando el paquete.</div></div></div>
+        <div class="step pre" id="s2"><span class="dot"></span><div><div class="nm">En camino</div><div class="d" id="s2d">18 feb 07:12 | Tu paquete está en viaje.</div></div></div>
+        <div class="step todo" id="s3"><span class="dot"></span><div><div class="nm" id="s3n">Llega hoy</div><div class="d" id="s3d">&nbsp;</div></div></div>
+      </div>
+    </div>
+    <div class="card side bought">
+      <h3>Compraste</h3>
+      <div class="prod"><div class="img">🎧</div><div><div class="n">Audífonos Inalámbricos Sony Wh-1000xm5 Cancelación De Ruido Negro</div><div class="p">1 unidad · $6,499</div></div></div>
+      <div class="links"><span>Ver detalle de compra</span><span>Contactar al vendedor</span><span>Necesito ayuda</span></div>
+      <div class="addr"><b>Entrega en</b>Calle Pilares 418, Del Valle Centro<br>Benito Juárez, Ciudad de México</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const at = () => { const d = new Date(Date.UTC(2026, 1, 18, 9, 40) + (Date.now() - loadedAt)); return `18 feb ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
+  const loadedAt = Date.now();
+  demo.onStart = durationMs => {
+    setTimeout(() => {
+      const o = demo.outcome, head = $('headline'), s3 = $('s3');
+      $('s2').classList.remove('pre');
+      if (o === 'delay') {
+        head.textContent = 'Tu entrega está demorada'; head.className = 't cau';
+        s3.className = 'step cau'; $('s3n').textContent = 'Tu entrega está demorada'; $('s3d').textContent = at();
+      } else if (o === 'fail') {
+        head.textContent = 'No pudimos entregar tu paquete'; head.className = 't neg';
+        s3.className = 'step neg'; $('s3n').textContent = 'No pudimos entregar tu paquete'; $('s3d').textContent = at();
+        $('problem').style.visibility = 'visible';
+      } else {
+        head.textContent = 'Entregado'; head.className = 't pos';
+        s3.className = 'step'; $('s3n').textContent = 'Entregado'; $('s3d').textContent = at();
+      }
+      $('fullb').style.visibility = 'visible';
+      demo.trigger();
+    }, durationMs);
+  };
+</script>
+</body>
+</html>

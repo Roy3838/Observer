@@ -46,8 +46,9 @@
   .tb .ms { color: #1a73e8; font-size: 18px; }
   .tb.run { background: #1a73e8; color: #fff; } .tb.run .ms { color: #fff; }
   .tb.run.off { background: #f1f3f4; color: #80868b; } .tb.run.off .ms { color: #80868b; }
-  .tools .est { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; color: #188038; }
-  .tools .est .ms { color: #188038; font-size: 18px; }
+  .tools .est { margin-left: auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; line-height: 18px; color: #188038; }
+  .tools > :not(.est) { flex: none; }
+  .tools .est .ms { color: #188038; font-size: 18px; vertical-align: -4px; margin-right: 6px; }
   .editor { height: 300px; flex: none; display: flex; font-family: 'Roboto Mono', monospace; font-size: 13px; line-height: 20px; padding-top: 8px; border-bottom: 1px solid #dadce0; overflow: hidden; }
   .gut { width: 48px; text-align: right; padding-right: 14px; color: #9aa0a6; }
   .code { white-space: pre; color: #202124; }

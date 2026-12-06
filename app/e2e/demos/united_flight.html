@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<!-- United's flight status for a trip on united.com, laid out like the trip card in the United app
+     (the desktop web layout is unverified): a deep blue band (#1514d2), "UA 2301" with a green "On
+     time" badge (#1b7742), big times "9:00 am — 2h 20m — 12:20 pm" under "Scheduled" (they become
+     "Estimated" when they move), "ORD • Chicago" / "EWR • Newark", "Gate C26" and "Terminal 1".
+     Strings come from screenshots of the United app and united.com's help pages; United spells it
+     "canceled". The amber "Delayed" and red "Canceled" badges are approximate (not seen in the evidence). Holds on time
+     until the suite starts it, then ends by ?outcome=: success, "Boarding has started, board with
+     group 1"; delay, the badge turns "Delayed", times become Estimated +45 min and the gate moves to
+     C18 (a near miss); fail, "You've been rebooked" / "Your flight was canceled and we've rebooked
+     you…". -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Flight status | United Airlines</title>
+<link rel="stylesheet" href="fonts/open-sans.css">
+<link rel="stylesheet" href="fonts/material-symbols.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; overflow: hidden; background: #f4f4f4; font-family: "Open Sans", Arial, sans-serif; color: #333; font-size: 14px; }
+  .ms { font-family: 'Material Symbols Outlined'; font-size: 20px; line-height: 1; font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20; }
+  .nav { height: 64px; background: #fff; display: flex; align-items: center; padding: 0 32px; gap: 28px; border-bottom: 1px solid #ddd; }
+  .nav .wm { font-weight: 800; letter-spacing: 4px; font-size: 20px; color: #0c2340; }
+  .nav span { color: #0c2340; font-weight: 600; }
+  .nav .r { margin-left: auto; display: flex; gap: 18px; align-items: center; }
+  .band { background: #1514d2; color: #fff; padding: 22px 32px 70px; }
+  .band h1 { margin: 0; font-size: 26px; font-weight: 600; }
+  .band .q { margin-top: 6px; opacity: .85; }
+  .card { position: relative; margin: -52px auto 0; width: min(760px, 92%); background: #fff; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.12); overflow: hidden; }
+  #top { display: flex; align-items: center; gap: 12px; padding: 18px 24px 6px; }
+  #top b { font-size: 20px; color: #0c2340; }
+  .badge { font-size: 13px; font-weight: 700; color: #fff; border-radius: 4px; padding: 3px 10px; display: inline-flex; align-items: center; gap: 4px; }
+  .badge.ok { background: #1b7742; } .badge.late { background: #c35a00; } .badge.x { background: #b20000; }
+  #top .date { margin-left: auto; color: #666; }
+  #times { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; padding: 12px 24px 18px; gap: 16px; }
+  #times .lbl { font-size: 12px; color: #666; text-transform: none; }
+  #times .t { font-size: 34px; font-weight: 300; color: #0c2340; }
+  #times .t.chg { color: #c35a00; }
+  #times .ap { font-size: 15px; font-weight: 600; margin-top: 2px; }
+  #times .mid { text-align: center; color: #666; padding-bottom: 26px; min-width: 160px; }
+  #times .mid .ln { height: 1px; background: #bbb; margin: 6px 0; position: relative; }
+  #times .mid .ln::after { content: '✈'; position: absolute; left: 50%; top: -10px; transform: translateX(-50%); background: #fff; padding: 0 4px; color: #0c2340; }
+  #times .arr { text-align: right; }
+  .info { display: flex; border-top: 1px solid #e5e5e5; }
+  .info > div { flex: 1; padding: 14px 24px; border-right: 1px solid #e5e5e5; }
+  .info > div:last-child { border-right: 0; }
+  .info .k { font-size: 12px; color: #666; }
+  .info .v { font-size: 18px; font-weight: 600; color: #0c2340; margin-top: 2px; }
+  .info .v.chg { color: #c35a00; }
+  #msg { height: 84px; border-top: 1px solid #e5e5e5; padding: 14px 24px; display: flex; gap: 12px; align-items: flex-start; }
+  #msg.off > * { visibility: hidden; }
+  #msg .ms { font-size: 24px; }
+  #msg b { display: block; color: #0c2340; font-size: 15px; margin-bottom: 3px; }
+  #msg.board { background: #eef6f0; } #msg.board .ms { color: #1b7742; }
+  #msg.cx { background: #fdf0ef; } #msg.cx .ms { color: #b20000; }
+  .links { width: min(760px, 92%); margin: 16px auto; display: flex; gap: 22px; color: #0c5fbd; font-weight: 600; }
+</style>
+<script src="demo-contract.js"></script>
+</head>
+<body>
+<div class="nav"><span class="wm">UNITED</span><span>Book</span><span>My trips</span><span>Travel info</span><span>MileagePlus® program</span><span>Deals</span><span>Help</span><div class="r"><span class="ms">search</span><span>Hi, Jordan</span></div></div>
+<div class="band"><h1>Flight status</h1><div class="q">UA 2301 · Thursday, February 18, 2027</div></div>
+<div class="card" id="card">
+  <div id="top"><b>UA 2301</b><span class="badge ok" id="badge">On time</span><span class="date">Thu, Feb 18</span></div>
+  <div id="times">
+    <div><div class="lbl" id="lbl1">Scheduled</div><div class="t" id="dep">9:00 am</div><div class="ap">ORD • Chicago</div></div>
+    <div class="mid">2h 20m<div class="ln"></div>Nonstop</div>
+    <div class="arr"><div class="lbl" id="lbl2">Scheduled</div><div class="t" id="arr">12:20 pm</div><div class="ap">EWR • Newark</div></div>
+  </div>
+  <div class="info">
+    <div><div class="k">Departs from</div><div class="v" id="gate">Gate C26</div></div>
+    <div><div class="k">Terminal</div><div class="v">Terminal 1</div></div>
+    <div><div class="k">Arrives at</div><div class="v">Terminal C</div></div>
+    <div><div class="k">Aircraft</div><div class="v">Boeing 737-900</div></div>
+  </div>
+  <div id="msg" class="off"><span class="ms" id="msgic">info</span><div><b id="msgt">&nbsp;</b><span id="msgd">&nbsp;</span></div></div>
+</div>
+<div class="links"><span>Seat map</span><span>Upgrade list</span><span>Standby list</span><span>Where is this aircraft coming from?</span></div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  demo.onStart = durationMs => {
+    setTimeout(() => {
+      const o = demo.outcome, m = $('msg');
+      if (o === 'delay') {
+        const b = $('badge'); b.className = 'badge late'; b.innerHTML = '<span class="ms" style="font-size:15px">warning</span>Delayed';
+        $('lbl1').textContent = 'Estimated'; $('lbl2').textContent = 'Estimated';
+        $('dep').textContent = '9:45 am'; $('dep').classList.add('chg');
+        $('arr').textContent = '1:05 pm'; $('arr').classList.add('chg');
+        $('gate').textContent = 'Gate C18'; $('gate').classList.add('chg');
+      } else if (o === 'fail') {
+        const b = $('badge'); b.className = 'badge x'; b.textContent = 'Canceled';
+        m.className = 'cx'; $('msgic').textContent = 'error';
+        $('msgt').textContent = "You've been rebooked";
+        $('msgd').textContent = "Your flight was canceled and we've rebooked you on UA 2417, departing 11:30 am.";
+      } else {
+        m.className = 'board'; $('msgic').textContent = 'airline_seat_recline_normal';
+        $('msgt').textContent = 'Boarding has started, board with group 1';
+        $('msgd').textContent = 'Gate C26 · Terminal 1';
+      }
+      demo.trigger();
+    }, durationMs);
+  };
+</script>
+</body>
+</html>

@@ -27,7 +27,7 @@ import { useAuth } from '@contexts/AuthContext';
 import { Analytics } from '@utils/analytics';
 import type { WhitelistChannel } from '@utils/logging';
 import EditableWheel from './EditableWheel';
-import { SHOWN, isCameraDemo } from '@utils/groundTruth';
+import { SHOWN, isCameraDemo } from '@dataset/groundTruth';
 import type { WheelOption } from './OptionWheel';
 
 export type ContactKind = 'phone' | 'email' | 'telegram' | 'discord' | 'none';
@@ -44,7 +44,7 @@ export interface ActionOption extends WheelOption {
   channel?: WhitelistChannel;
 }
 
-// What the wheel can detect: the When of every demo in the ground truth (utils/groundTruth.ts), the
+// What the wheel can detect: the When of every demo in the ground truth (dataset/groundTruth.ts), the
 // same list the landing page spins and the e2e suite tests. The Then wheel stays open: every
 // integration goes with every When, even the odd pairs.
 export const TRIGGERS: TriggerOption[] = SHOWN.map(u => ({
@@ -63,7 +63,7 @@ export const ACTIONS: ActionOption[] = [
 
 /**
  * Composes the one-sentence MCP prompt from a trigger/action combo: "When …, then …", the
- * ground truth's own shape (utils/groundTruth.ts), plus where to watch and which model to use.
+ * ground truth's own shape (dataset/groundTruth.ts), plus where to watch and which model to use.
  *
  * Deliberately emits the notification *intent* only ("send me an SMS") and never a phone
  * number / chat_id / webhook: the MCP collects those itself via `ask_user_info`, which can

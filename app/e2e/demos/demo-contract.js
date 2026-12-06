@@ -7,7 +7,7 @@
 // ground truth the agent's notification is timed against.
 //
 // Opened without ?outcome= (the landing page, the app's tutorial), a demo ends the way its shown
-// pair in groundTruth.ts alerts on: `<script src="demo-contract.js" data-outcome="fail">` on a
+// pair in dataset/groundTruth.ts alerts on: `<script src="demo-contract.js" data-outcome="fail">` on a
 // demo shown as "when it fails". sync-showcase.mjs checks the two agree.
 //
 // A demo implements `demo.onStart = durationMs => { ... }` and calls `demo.trigger()`.

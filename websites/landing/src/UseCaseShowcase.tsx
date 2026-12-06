@@ -1,7 +1,7 @@
 // Who uses Observer: three big wheels, "Engineers tell Observer: When … then …", spinning through
 // everyone Observer is for, with each pair's live demo underneath.
 //
-// Everything here comes from the ground truth (app/src/utils/groundTruth.ts, via
+// Everything here comes from the ground truth (dataset/groundTruth.ts, via
 // scripts/sync-showcase.mjs): the pairs are the ones the MCP e2e suite tests, and the stage runs the
 // same demo pages in an iframe. The demos are same-origin, so we hook `__e2eReport` on the iframe to
 // learn when each one reaches its moment, exactly like the suite does, and fire the Then there.

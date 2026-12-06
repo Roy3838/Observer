@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<!-- The Slack desktop app (2023–25 redesign, Aubergine theme), workspace "Northwind Eng", with
+     #eng-backend open while messages trickle in. Colors and layout are sampled from screenshots of
+     the redesign (Computerworld, Stanford UIT) and Slack's help center: the purple rail (Home, DMs,
+     Activity, Later, More) and sidebar gradients, read channels in grey and unread ones bold white,
+     a purple mention pill (#7D3986) with the count on the row, a light badge (#F9ECFF / #39053A) on
+     Activity, "N replies" in link blue. Holds with chatter (other channels turning bold now and then)
+     until the suite starts it, then ends by ?outcome=: success, Marcus Lee @mentions you in
+     #incidents: the row turns bold with a "1" pill and Activity gets a "1" badge; chatter, someone
+     posts in #incidents without mentioning you: the row only turns bold (a near miss). -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Slack | eng-backend | Northwind Eng</title>
+<link rel="stylesheet" href="fonts/open-sans.css">
+<link rel="stylesheet" href="fonts/material-symbols.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; overflow: hidden; font-family: Lato, "Open Sans", "Helvetica Neue", Arial, sans-serif; background: linear-gradient(#78317d, #5a1f5d); display: flex; flex-direction: column; font-size: 15px; }
+  .ms { font-family: 'Material Symbols Outlined'; font-size: 20px; line-height: 1; font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20; }
+  .title { height: 40px; flex: none; display: flex; align-items: center; color: #e8dcea; padding: 0 12px 0 80px; gap: 12px; position: relative; }
+  .title .lights { position: absolute; left: 14px; display: flex; gap: 8px; }
+  .title .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .title .search { position: absolute; left: 50%; transform: translateX(-50%); width: 46%; height: 26px; border-radius: 6px; background: rgba(255,255,255,.2); color: #f3e9f4; font-size: 13px; display: flex; align-items: center; gap: 8px; padding: 0 10px; }
+  .title .help { margin-left: auto; }
+  .body { flex: 1; display: flex; min-height: 0; padding: 0 4px 4px 0; }
+  .rail { width: 70px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 8px; color: #f4e9f5; }
+  .rail .ws { width: 36px; height: 36px; border-radius: 8px; background: #e8dcea; color: #4a154b; font-weight: 800; display: grid; place-items: center; font-size: 14px; margin-bottom: 6px; }
+  .rail .it { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; font-weight: 700; position: relative; }
+  .rail .it .ic { width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center; }
+  .rail .it.on .ic { background: rgba(255,255,255,.25); }
+  .rail .badge { position: absolute; top: -4px; right: -6px; min-width: 18px; height: 18px; border-radius: 9px; background: #f9ecff; color: #39053a; font-size: 11px; font-weight: 800; display: none; place-items: center; padding: 0 4px; border: 2px solid #6a2870; }
+  .rail .badge.show { display: grid; }
+  .rail .sp { flex: 1; }
+  .rail .me { width: 36px; height: 36px; border-radius: 8px; background: #2bac76; color: #fff; display: grid; place-items: center; font-weight: 700; margin-bottom: 14px; position: relative; }
+  .rail .me::after { content: ''; position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; border-radius: 50%; background: #2bac76; border: 2px solid #5a1f5d; }
+  .side { width: 288px; flex: none; background: linear-gradient(#3f2044, #2f1732); border-radius: 8px 0 0 8px; color: #c4c4c7; display: flex; flex-direction: column; font-size: 15px; }
+  .side .wsn { height: 50px; display: flex; align-items: center; padding: 0 16px; color: #d1d2d3; font-weight: 800; font-size: 18px; gap: 6px; border-bottom: 1px solid rgba(255,255,255,.1); }
+  .side .wsn .r { margin-left: auto; display: flex; gap: 10px; color: #c4c4c7; }
+  .side .list { padding: 10px 8px; overflow: hidden; }
+  .row { height: 28px; border-radius: 6px; display: flex; align-items: center; gap: 8px; padding: 0 10px; white-space: nowrap; }
+  .row .h { width: 16px; text-align: center; opacity: .8; }
+  .row.unread { color: #f8f8f8; font-weight: 800; }
+  .row.sel { background: #5f2565; color: #f8f8f8; }
+  .row .pill { margin-left: auto; min-width: 22px; height: 18px; border-radius: 9px; background: #7d3986; color: #fff; font-size: 12px; font-weight: 800; display: none; place-items: center; padding: 0 6px; }
+  .row .pill.show { display: grid; }
+  .sec { height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 10px; margin-top: 10px; color: #c4c4c7; font-size: 14px; }
+  .av { width: 20px; height: 20px; border-radius: 4px; display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 700; }
+  .main { flex: 1; background: #fff; border-radius: 0 8px 8px 0; display: flex; flex-direction: column; min-width: 0; color: #1d1c1d; }
+  .ch { height: 49px; flex: none; display: flex; align-items: center; padding: 0 20px; border-bottom: 1px solid #dddddd; gap: 10px; }
+  .ch b { font-size: 18px; font-weight: 900; }
+  .ch .topic { color: #616061; font-size: 13px; }
+  .ch .r { margin-left: auto; display: flex; gap: 10px; align-items: center; color: #616061; font-size: 13px; }
+  .bm { height: 37px; flex: none; border-bottom: 1px solid #e2e2e2; display: flex; align-items: center; padding: 0 20px; color: #616061; font-size: 13px; }
+  .msgs { flex: 1; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 6px; }
+  .date { align-self: center; border: 1px solid #dddddd; border-radius: 12px; padding: 2px 14px; font-size: 13px; font-weight: 700; margin: 8px 0; }
+  .msg { display: flex; gap: 8px; padding: 8px 20px; }
+  .msg .a { width: 36px; height: 36px; border-radius: 6px; flex: none; display: grid; place-items: center; color: #fff; font-weight: 700; }
+  .msg .n { font-weight: 900; }
+  .msg .t { color: #616061; font-size: 12px; margin-left: 6px; }
+  .msg .x { line-height: 22px; }
+  .msg .rep { color: #1264a3; font-weight: 700; font-size: 13px; margin-top: 4px; }
+  .msg .rep span { color: #616061; font-weight: 400; margin-left: 8px; }
+  .msg code { font-family: Menlo, monospace; font-size: 12px; background: #f6f6f6; border: 1px solid #e2e2e2; border-radius: 3px; padding: 1px 3px; color: #e01e5a; }
+  .comp { margin: 0 20px 20px; border: 1px solid #bbbabb; border-radius: 8px; height: 116px; flex: none; display: flex; flex-direction: column; }
+  .comp .fmt { height: 34px; background: #f8f8f8; border-radius: 8px 8px 0 0; display: flex; gap: 16px; align-items: center; padding: 0 10px; color: #8d8d8d; }
+  .comp .ph { flex: 1; padding: 10px 12px; color: #8d8d8d; }
+  .comp .bot { height: 36px; display: flex; gap: 16px; align-items: center; padding: 0 10px; color: #616061; }
+  .comp .bot .send { margin-left: auto; color: #c7c7c7; }
+</style>
+<script src="demo-contract.js"></script>
+</head>
+<body>
+<div class="title"><div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><span class="ms">arrow_back</span><span class="ms">arrow_forward</span><span class="ms">schedule</span><div class="search"><span class="ms" style="font-size:16px">search</span>Search Northwind Eng</div><span class="help ms">help</span></div>
+<div class="body">
+  <div class="rail">
+    <div class="ws">NE</div>
+    <div class="it on"><span class="ic ms">home</span>Home</div>
+    <div class="it"><span class="ic ms">forum</span>DMs</div>
+    <div class="it" id="activity"><span class="ic ms">notifications</span>Activity<span class="badge" id="act-badge">1</span></div>
+    <div class="it"><span class="ic ms">bookmark</span>Later</div>
+    <div class="it"><span class="ic ms">more_horiz</span>More</div>
+    <div class="sp"></div>
+    <div class="it"><span class="ic ms">add</span></div>
+    <div class="me">J</div>
+  </div>
+  <div class="side">
+    <div class="wsn">Northwind Eng <span class="ms" style="font-size:18px">expand_more</span><div class="r"><span class="ms">tune</span><span class="ms">edit_square</span></div></div>
+    <div class="list" id="sidebar">
+      <div class="row"><span class="h ms" style="font-size:16px">forum</span>Threads</div>
+      <div class="row"><span class="h ms" style="font-size:16px">send</span>Drafts &amp; sent</div>
+      <div class="sec"><span class="ms" style="font-size:16px">arrow_drop_down</span>Channels</div>
+      <div class="row" id="c-general"><span class="h">#</span>general<span class="pill"></span></div>
+      <div class="row sel" id="c-eng-backend"><span class="h">#</span>eng-backend<span class="pill"></span></div>
+      <div class="row" id="c-incidents"><span class="h">#</span>incidents<span class="pill" id="inc-pill">1</span></div>
+      <div class="row" id="c-deploys"><span class="h">#</span>deploys<span class="pill"></span></div>
+      <div class="row" id="c-design-crit"><span class="h">#</span>design-crit<span class="pill"></span></div>
+      <div class="row" id="c-random"><span class="h">#</span>random<span class="pill"></span></div>
+      <div class="sec"><span class="ms" style="font-size:16px">arrow_drop_down</span>Direct messages</div>
+      <div class="row"><span class="av" style="background:#e8912d">PR</span>Priya Raman</div>
+      <div class="row"><span class="av" style="background:#2eb67d">ML</span>Marcus Lee</div>
+      <div class="row"><span class="av" style="background:#36c5f0">SO</span>Sam Okafor</div>
+      <div class="sec"><span class="ms" style="font-size:16px">arrow_drop_down</span>Apps</div>
+      <div class="row"><span class="av" style="background:#611f69">GH</span>GitHub</div>
+      <div class="row" style="opacity:.8"><span class="h">+</span>Add channels</div>
+    </div>
+  </div>
+  <div class="main">
+    <div class="ch"><b># eng-backend</b><span class="ms" style="font-size:16px">expand_more</span><span class="topic">Payments &amp; ledger services · on-call: @priya</span><div class="r"><span>👥 18</span><span class="ms">headphones</span><span>Canvas</span></div></div>
+    <div class="bm">+ Add a bookmark</div>
+    <div class="msgs" id="msgs"><div class="date">Today ⌄</div></div>
+    <div class="comp"><div class="fmt"><b>B</b><i>I</i><s>S</s><span class="ms" style="font-size:18px">link</span><span class="ms" style="font-size:18px">format_list_bulleted</span><span class="ms" style="font-size:18px">code</span></div><div class="ph">Message #eng-backend</div><div class="bot"><span class="ms">add</span><span>Aa</span><span class="ms">sentiment_satisfied</span><span>@</span><span class="ms">videocam</span><span class="ms">mic</span><span class="send ms">send</span></div></div>
+  </div>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const PEOPLE = { 'Priya Raman': '#e8912d', 'Marcus Lee': '#2eb67d', 'Sam Okafor': '#36c5f0', 'Dana Wu': '#e01e5a', 'Leo Park': '#4a154b' };
+  const LINES = [
+    ['Priya Raman', 'ledger-writer p99 back under 120ms after the index change 🎉'],
+    ['Sam Okafor', 'anyone else seeing flaky <code>test_refund_partial</code> on main?'],
+    ['Marcus Lee', 'PR for the idempotency keys is up, would love a second pair of eyes', '3 replies'],
+    ['Dana Wu', 'reminder: schema freeze for payments-api is Thursday'],
+    ['Leo Park', 'bumped the pg pool to 40, watching it'],
+    ['Priya Raman', 'retro notes from yesterday are in the canvas'],
+    ['Sam Okafor', 'nvm, it was my local fixtures 🙃'],
+    ['Leo Park', 'staging deploy is green'],
+  ];
+  const START = Date.UTC(2026, 9, 12, 14, 2), loadedAt = Date.now();
+  const clock = () => { const d = new Date(START + (Date.now() - loadedAt)); return `${d.getUTCHours() % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, '0')} ${d.getUTCHours() < 12 ? 'AM' : 'PM'}`; };
+  let k = 0;
+  const post = () => {
+    const [who, text, rep] = LINES[k++ % LINES.length];
+    $('msgs').insertAdjacentHTML('beforeend', `<div class="msg"><div class="a" style="background:${PEOPLE[who]}">${who.split(' ').map(w => w[0]).join('')}</div><div><div><span class="n">${who}</span><span class="t">${clock()}</span></div><div class="x">${text}</div>${rep ? `<div class="rep">${rep}</div>` : ''}</div></div>`);
+    const all = $('msgs').querySelectorAll('.msg'); if (all.length > 9) all[0].remove();
+  };
+  for (let i = 0; i < 5; i++) post();
+  // Other channels turn bold now and then (plain unread, no badge); they're read again later.
+  const NOISY = ['c-random', 'c-design-crit', 'c-general', 'c-deploys'];
+  setInterval(() => {
+    if (Math.random() < 0.025) post();
+    if (Math.random() < 0.02) { const c = $(NOISY[Math.floor(Math.random() * NOISY.length)]); c.classList.add('unread'); setTimeout(() => c.classList.remove('unread'), 60000 + Math.random() * 60000); }
+  }, 1000);
+
+  demo.onStart = durationMs => {
+    setTimeout(() => {
+      $('c-incidents').classList.add('unread');
+      if (demo.outcome === 'success') { $('inc-pill').classList.add('show'); $('act-badge').classList.add('show'); }
+      demo.trigger();
+    }, durationMs);
+  };
+</script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-// src/utils/groundTruth.ts
+// dataset/groundTruth.ts
 //
 // The ground truth: what Observer is for, as "When …, then …" pairs, each one running against a
 // demo page in app/e2e/demos/. Two lists:

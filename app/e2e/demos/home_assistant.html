@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<!-- Home Assistant's default dashboard (light theme, sections view with tile cards). Tile look,
+     colors and state strings follow the frontend's source (ha-tile-icon/-info, color.globals.ts,
+     state_color.ts) and Home Connect's washer states (core: home_connect/strings.json): a 36px
+     icon circle tinted with the state color, the name (14px 500) and state (12px). The washer's
+     "Operation state" says "Running" with "Program progress" and "Program finish time" ("In 23
+     minutes"); the dishwasher already says "Finished" (a decoy), the front door opens and closes
+     now and then. Holds running until the suite starts it, then ends by ?outcome=: success, the
+     washer says "Finished" (progress 100 %); fail, "Error"; pause, it says "Paused" for ~40 s and
+     goes back to "Running" (a near miss). -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Overview – Home Assistant</title>
+<link rel="stylesheet" href="fonts/google-sans.css">
+<link rel="stylesheet" href="fonts/material-symbols.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; overflow: hidden; display: flex; font-family: Roboto, Noto, "Helvetica Neue", Arial, sans-serif; background: #fafafa; color: #141414; }
+  .ms { font-family: 'Material Symbols Outlined'; font-size: 24px; line-height: 1; font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+  .side { width: 256px; flex: none; background: #fff; border-right: 1px solid #e0e0e0; display: flex; flex-direction: column; }
+  .side .hd { height: 56px; display: flex; align-items: center; gap: 16px; padding: 0 16px; font-size: 20px; border-bottom: 1px solid #e0e0e0; }
+  .side .hd .ms { color: #616161; }
+  .item { height: 40px; margin: 4px 4px 0; border-radius: 4px; display: flex; align-items: center; gap: 22px; padding: 0 12px; font-size: 14px; font-weight: 500; color: #212121; }
+  .item .ms { color: #616161; font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+  .item.on { background: rgba(0,154,199,.12); color: #009ac7; }
+  .item.on .ms { color: #009ac7; }
+  .side .sp { flex: 1; }
+  .side .user { height: 56px; border-top: 1px solid #e0e0e0; display: flex; align-items: center; gap: 16px; padding: 0 12px; font-size: 14px; font-weight: 500; }
+  .side .user i { width: 32px; height: 32px; border-radius: 50%; background: #03a9f4; color: #fff; display: grid; place-items: center; font-style: normal; font-size: 13px; }
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .top { height: 56px; flex: none; display: flex; align-items: center; padding: 0 16px; gap: 20px; background: #fff; border-bottom: 1px solid #e0e0e0; font-size: 20px; }
+  .top .r { margin-left: auto; display: flex; gap: 22px; color: #616161; }
+  .top .r .ms { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+  .view { flex: 1; overflow: hidden; padding: 24px 32px; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 32px; align-content: start; }
+  .sec h2 { font-size: 16px; font-weight: 500; margin: 0 0 8px; padding: 6px 4px; color: #141414; }
+  .sec { min-width: 0; }
+  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .tile { background: #fff; border: 1px solid rgba(0,0,0,.12); border-radius: 12px; min-height: 56px; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 10px; }
+  .tile.full { grid-column: 1 / 3; }
+  .tile .ic { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+  .tile .nm { font-size: 14px; font-weight: 500; letter-spacing: .1px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .st { font-size: 12px; letter-spacing: .4px; line-height: 1.2; color: #141414; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .txt { min-width: 0; }
+</style>
+<script src="demo-contract.js"></script>
+</head>
+<body>
+<div class="side">
+  <div class="hd"><span class="ms">menu</span>Home Assistant</div>
+  <div class="item on"><span class="ms">dashboard</span>Overview</div>
+  <div class="item"><span class="ms">bolt</span>Energy</div>
+  <div class="item"><span class="ms">map</span>Map</div>
+  <div class="item"><span class="ms">list</span>Logbook</div>
+  <div class="item"><span class="ms">bar_chart</span>History</div>
+  <div class="item"><span class="ms">perm_media</span>Media</div>
+  <div class="item"><span class="ms">checklist</span>To-do lists</div>
+  <div class="sp"></div>
+  <div class="item"><span class="ms">build</span>Developer tools</div>
+  <div class="item"><span class="ms">settings</span>Settings</div>
+  <div class="item"><span class="ms">notifications</span>Notifications</div>
+  <div class="user"><i>JL</i>Jordan</div>
+</div>
+<div class="main">
+  <div class="top"><span>Home</span><div class="r"><span class="ms">search</span><span class="ms">forum</span><span class="ms">more_vert</span></div></div>
+  <div class="view" id="view">
+    <div class="sec" id="sec-laundry"><h2>Laundry</h2><div class="tiles">
+      <div class="tile full" id="t-washer"></div>
+      <div class="tile" id="t-progress"></div>
+      <div class="tile" id="t-finish"></div>
+      <div class="tile" id="t-dryer"></div>
+      <div class="tile" id="t-laundrylight"></div>
+    </div></div>
+    <div class="sec"><h2>Kitchen</h2><div class="tiles">
+      <div class="tile full" id="t-dish"></div>
+      <div class="tile" id="t-kitchenlight"></div>
+      <div class="tile" id="t-fridge"></div>
+    </div></div>
+    <div class="sec"><h2>Entrance</h2><div class="tiles">
+      <div class="tile" id="t-door"></div>
+      <div class="tile" id="t-garage"></div>
+      <div class="tile" id="t-porch"></div>
+      <div class="tile" id="t-lock"></div>
+    </div></div>
+    <div class="sec"><h2>Living Room</h2><div class="tiles">
+      <div class="tile" id="t-lights"></div>
+      <div class="tile" id="t-tv"></div>
+      <div class="tile full" id="t-climate"></div>
+    </div></div>
+  </div>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  // State colors (color.globals.ts): sensor blue #44739e, active amber #ffc107, off grey #9e9e9e, unavailable #bdbdbd.
+  const tile = (id, icon, name, state, color) => {
+    $(id).innerHTML = `<div class="ic" style="background:${color}33;color:${color}"><span class="ms">${icon}</span></div><div class="txt"><div class="nm">${name}</div><div class="st">${state}</div></div>`;
+  };
+  let washer = 'Running', progress = 61, finishMin = 23, endedAt = 0, door = false, lights = true;
+  const paint = () => {
+    const err = washer === 'Error';
+    tile('t-washer', 'local_laundry_service', 'Washer Operation state', washer, '#44739e');
+    tile('t-progress', 'progress_activity', 'Washer Program progress', `${progress} %`, '#44739e');
+    const ago = endedAt ? Math.max(1, Math.round((Date.now() - endedAt) / 60000)) : 0;
+    tile('t-finish', 'schedule', 'Washer Program finish time',
+      washer === 'Finished' ? `${ago} minute${ago === 1 ? '' : 's'} ago` : err ? 'Unknown' : `In ${finishMin} minute${finishMin === 1 ? '' : 's'}`, '#44739e');
+    tile('t-dryer', 'local_laundry_service', 'Dryer Operation state', 'Ready', '#44739e');
+    tile('t-laundrylight', 'lightbulb', 'Laundry Light', 'Off', '#9e9e9e');
+    tile('t-dish', 'dishwasher', 'Dishwasher Operation state', 'Finished', '#44739e');
+    tile('t-kitchenlight', 'lightbulb', 'Kitchen Lights', lights ? '100%' : 'Off', lights ? '#ffc107' : '#9e9e9e');
+    tile('t-fridge', 'kitchen', 'Fridge Door', 'Closed', '#9e9e9e');
+    tile('t-door', door ? 'door_open' : 'door_front', 'Front Door', door ? 'Open' : 'Closed', door ? '#ffc107' : '#9e9e9e');
+    tile('t-garage', 'garage', 'Garage Door', 'Closed', '#9e9e9e');
+    tile('t-porch', 'lightbulb', 'Porch Light', 'Off', '#9e9e9e');
+    tile('t-lock', 'lock', 'Front Door Lock', 'Locked', '#43a047');
+    tile('t-lights', 'lightbulb', 'Living Room Lights', '80%', '#ffc107');
+    tile('t-tv', 'tv', 'Living Room TV', 'Off', '#9e9e9e');
+    tile('t-climate', 'thermostat', 'Thermostat', 'Heat · 21 °C', '#ff8100');
+  };
+  paint();
+  // Noise: the front door opens for ~20 s now and then; the kitchen lights go on and off.
+  setInterval(() => {
+    if (!door && Math.random() < 0.015) { door = true; setTimeout(() => { door = false; paint(); }, 20000); }
+    if (Math.random() < 0.006) lights = !lights;
+    paint();
+  }, 1000);
+  // Holding: the program creeps on (Home Connect updates the remaining time each minute).
+  const loadedAt = Date.now();
+  let hold = setInterval(() => {
+    const m = (Date.now() - loadedAt) / 60000;
+    progress = Math.min(70, 61 + Math.floor(m / 3)); finishMin = Math.max(18, 23 - Math.floor(m / 2));
+    paint();
+  }, 1000);
+
+  demo.onStart = durationMs => {
+    clearInterval(hold);
+    const at = Date.now(), p0 = progress, m0 = finishMin, out = demo.outcome;
+    const tick = setInterval(() => {
+      const f = Math.min((Date.now() - at) / durationMs, 1);
+      progress = Math.floor(p0 + ((out === 'success' ? 100 : 93) - p0) * f);
+      finishMin = Math.max(1, Math.round(m0 * (1 - f)));
+      paint();
+      if (f < 1) return;
+      clearInterval(tick);
+      if (out === 'fail') { washer = 'Error'; paint(); demo.trigger(); }
+      else if (out === 'pause') {
+        // Someone opens the door to add a sock: "Paused", then it runs on.
+        washer = 'Paused'; paint(); demo.trigger();
+        setTimeout(() => {
+          washer = 'Running'; paint();
+          setInterval(() => { if (Math.random() < 0.02 && progress < 99) progress++; paint(); }, 1000);
+        }, 40000);
+      } else { washer = 'Finished'; progress = 100; endedAt = Date.now(); paint(); demo.trigger(); setInterval(paint, 5000); }
+    }, 1000);
+  };
+</script>
+</body>
+</html>

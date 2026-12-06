@@ -1,5 +1,5 @@
 // Scenarios for the pattern suite (patterns.spec.ts): the ground truth use cases that aren't one
-// alert on time (src/utils/groundTruth.ts): "then log it", "then keep count of it", "then save a
+// alert on time (dataset/groundTruth.ts): "then log it", "then keep count of it", "then save a
 // clip", a summary when something ends, two alerts from one request. Plus a few chat checks that
 // aren't use cases: requests where the right move is to ask first, answer from what the agents
 // saw, or build nothing.
@@ -13,7 +13,7 @@
 // ask_user_info modal for any other destination).
 
 import type { SuiteEvent } from './fixtures';
-import { ALL_CASES, prompt } from '../src/utils/groundTruth';
+import { ALL_CASES, prompt } from '../../dataset/groundTruth';
 
 export type PatternVerdict = 'PASS' | 'PARTIAL' | 'FAIL';
 
@@ -261,7 +261,7 @@ function scoreSilent(run: Run): Score {
 
 // ---- Scenarios ---------------------------------------------------------------
 
-// Judges for the ground truth use cases that aren't one alert on time (src/utils/groundTruth.ts),
+// Judges for the ground truth use cases that aren't one alert on time (dataset/groundTruth.ts),
 // keyed by use case id: what they logged, counted or clipped, and when.
 const CHECKS: Record<string, Check> = {
   terminal_errors: {

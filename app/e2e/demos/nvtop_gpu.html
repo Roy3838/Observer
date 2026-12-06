@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<!-- nvtop 3.x in a GNOME Terminal on a training rig: the device header ("Device 0 [NVIDIA GeForce
+     RTX 4090] PCIe GEN 4@16x RX: … TX: …"), the clocks / TEMP / FAN / POW line, the GPU and MEM
+     meters ("GPU[|||…98%] MEM[|||…22.613Gi/23.988Gi]"), the plot of "GPU0 %" and "GPU0 mem%", the
+     process table (header in reverse green) and the F-key bar. Layout, formats and colors follow
+     nvtop's source (interface.c, plot.c): cyan labels, magenta PCIe/RX/TX, green meters, TEMP green
+     → yellow 5 °C below the slowdown threshold → red at it; GNOME Terminal's palette. Holds training
+     (python train.py at ~97%, ~72 °C) until the suite starts it, then ends by ?outcome=: success,
+     the training process exits: it leaves the table, GPU drops to 0%, memory frees and it cools;
+     fail, the GPU heats up past the slowdown threshold: TEMP turns red and the clocks drop. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>jay@rig: ~</title>
+<link rel="stylesheet" href="fonts/jetbrains-mono.css">
+<link rel="stylesheet" href="fonts/material-symbols.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; overflow: hidden; background: #1e1e1e; color: #d0cfcc; display: flex; flex-direction: column; font-family: Ubuntu, "Open Sans", sans-serif; }
+  .hb { height: 46px; flex: none; background: #2c2c2c; border-bottom: 1px solid #111; display: flex; align-items: center; padding: 0 10px; color: #eee; font-size: 14px; font-weight: 700; }
+  .hb .t { position: absolute; left: 50%; transform: translateX(-50%); }
+  .hb .r { margin-left: auto; display: flex; gap: 10px; }
+  .hb .r i { width: 24px; height: 24px; border-radius: 50%; background: #3a3a3a; display: block; }
+  .term { flex: 1; padding: 4px 6px; font-family: 'JetBrains Mono', 'Ubuntu Mono', monospace; font-size: 14px; line-height: 19px; white-space: pre; overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
+  .c { color: #2aa1b3; } .m { color: #a347ba; } .g { color: #26a269; } .y { color: #a2734c; } .r { color: #c01c28; } .b { font-weight: 700; } .w { color: #fff; }
+  .plot { flex: 1; position: relative; border: 1px solid #d0cfcc; margin: 4px 0; min-height: 120px; }
+  .plot svg { position: absolute; left: 44px; right: 8px; top: 8px; bottom: 22px; width: calc(100% - 52px); height: calc(100% - 30px); }
+  .plot .yl { position: absolute; left: 4px; }
+  .plot .xl { position: absolute; bottom: 2px; }
+  .plot .leg { position: absolute; right: 12px; top: 4px; background: #1e1e1e; padding: 0 4px; }
+  .procs { flex: none; }
+  .ph { background: #26a269; color: #1e1e1e; }
+  .ph .s { background: #2aa1b3; }
+  .keys { flex: none; }
+  .keys span { background: #2aa1b3; color: #1e1e1e; }
+</style>
+<script src="demo-contract.js"></script>
+</head>
+<body>
+<div class="hb"><span class="material-symbols-outlined" style="font-family:'Material Symbols Outlined';font-size:20px">add</span><span class="t">jay@rig: ~</span><div class="r"><i></i><i></i><i></i></div></div>
+<div class="term">
+<div id="dev"><div id="l1"></div><div id="l2"></div><div id="l3"></div></div>
+<div class="plot" id="plot"><span class="yl" style="top:2px">100</span><span class="yl" style="top:25%">75</span><span class="yl" style="top:48%">50</span><span class="yl" style="top:71%">25</span><span class="yl" style="bottom:18px">0</span><span class="leg"><span class="c">GPU0 %</span>  <span class="y">GPU0 mem%</span></span><svg id="svg" preserveAspectRatio="none" viewBox="0 0 120 100"></svg><span class="xl" style="left:44px">120s</span><span class="xl" style="left:50%">60s</span><span class="xl" style="right:10px">0s</span></div>
+<div class="procs" id="procs"></div>
+<div class="keys">F2<span>Setup </span>F6<span>Sort  </span>F9<span>Kill  </span>F10<span>Quit  </span>F12<span>Save Config</span></div>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const TOTAL_GI = 23.988, SLOW = 90; // nvtop: yellow from SLOW - 5, red at SLOW
+  let util = 97, memGi = 22.613, temp = 72, fan = 62, pow = 431, clk = 2730, training = true;
+  const hist = Array.from({ length: 120 }, () => [96 + Math.random() * 3, 94]);
+  const pad = (s, n) => String(s).padStart(n);
+  // nvtop's meter: "GPU[" + bars + value right-aligned + "]", all green.
+  const meter = (label, frac, text, width) => {
+    const inner = width - label.length - 2, bars = Math.round(frac * inner);
+    const body = '|'.repeat(Math.max(0, bars - text.length)) + ' '.repeat(Math.max(0, inner - Math.max(bars, text.length)));
+    return `<span class="c">${label}</span>[<span class="g">${body}</span>${bars >= text.length ? '' : ''}<span class="w">${text}</span>]`;
+  };
+  const paint = () => {
+    const tcls = temp >= SLOW ? 'r' : temp >= SLOW - 5 ? 'y' : 'g';
+    $('l1').innerHTML = `<span class="c">Device 0</span> [<span class="w">NVIDIA GeForce RTX 4090</span>] <span class="m">PCIe GEN</span> 4@16x <span class="m">RX:</span> ${(training ? 12 + Math.random() * 2 : .2).toFixed(2)} MiB/s <span class="m">TX:</span> ${(training ? 3.4 : .1).toFixed(3)} MiB/s`;
+    $('l2').innerHTML = `<span class="c">GPU</span> ${clk}MHz <span class="c">MEM</span> 10501MHz <span class="c">TEMP</span> <span class="${tcls}" id="temp">${pad(Math.round(temp), 3)}°C</span> <span class="c">FAN</span> ${pad(Math.round(fan), 3)}% <span class="c">POW</span> ${pad(Math.round(pow), 3)} / 450 W`;
+    $('l3').innerHTML = meter('GPU', util / 100, `${Math.round(util)}%`, 40) + ' ' + meter('MEM', memGi / TOTAL_GI, `${memGi.toFixed(3)}Gi/${TOTAL_GI}Gi`, 46);
+    // Step lines: GPU0 % (cyan), GPU0 mem% (yellow).
+    const step = k => hist.map(([u, m], i) => { const v = k ? m : u; return `${i},${100 - v} ${i + 1},${100 - v}`; }).join(' ');
+    $('svg').innerHTML = `<polyline points="${step(0)}" fill="none" stroke="#2aa1b3" stroke-width="1.2" vector-effect="non-scaling-stroke"/><polyline points="${step(1)}" fill="none" stroke="#a2734c" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`;
+    const rows = [];
+    if (training) rows.push(`<span id="train">${pad(48213, 7)} jay      0 <span class="m">Compute</span>  ${pad(Math.round(util), 3)}% ${pad(Math.round(memGi * 1024 - 830), 8)}MiB ${pad(Math.round(70 + Math.random() * 10), 4)}%  ${pad(103, 4)}% ${pad(6211, 7)}MiB python train.py --config configs/llama3-8b-lora.yaml</span>`);
+    rows.push(`${pad(2892, 7)} root     0 <span class="y">Graphic</span>    0% ${pad(296, 8)}MiB ${pad(1, 4)}%    0% ${pad(112, 7)}MiB /usr/lib/xorg/Xorg vt2 -displayfd 3`);
+    rows.push(`${pad(3301, 7)} jay      0 <span class="y">Graphic</span>    ${training ? 1 : 2}% ${pad(212, 8)}MiB ${pad(2, 4)}%    0% ${pad(388, 7)}MiB /usr/bin/gnome-shell`);
+    $('procs').innerHTML = `<div class="ph">    PID USER   DEV    TYPE  GPU        GPU MEM    CPU  HOST MEM <span class="s">Command</span>                                                        </div>` + rows.map(r => `<div>${r}</div>`).join('');
+    $('plot').dataset.util = Math.round(util);
+  };
+  paint();
+  const wiggle = () => { hist.shift(); hist.push([util, memGi / TOTAL_GI * 100]); paint(); };
+  let hold = setInterval(() => { util = 95 + Math.random() * 4; temp = 71 + Math.random() * 2.5; pow = 420 + Math.random() * 25; wiggle(); }, 1000);
+
+  demo.onStart = durationMs => {
+    clearInterval(hold);
+    const at = Date.now(), fail = demo.outcome === 'fail';
+    let ended = false;
+    const tick = setInterval(() => {
+      const f = Math.min((Date.now() - at) / durationMs, 1);
+      if (!ended) {
+        util = 95 + Math.random() * 4; pow = 420 + Math.random() * 25;
+        if (fail) {
+          // A clogged intake: it heats past the slowdown threshold and throttles.
+          temp = 72 + (93 - 72) * f + Math.random() * .8; fan = Math.min(100, 62 + 40 * f);
+          if (temp >= SLOW) { clk = 2190 + Math.round(Math.random() * 60); pow = 300 + Math.random() * 20; }
+        } else temp = 71 + Math.random() * 2.5;
+      } else {
+        // Training finished: idle, memory freed, cooling down.
+        util = Math.random() < .2 ? 1 : 0; pow = 23 + Math.random() * 6; temp = Math.max(38, temp - .25); fan = Math.max(0, fan - 1.5); clk = 210;
+      }
+      wiggle();
+      if (f < 1 || ended) return;
+      ended = true;
+      if (fail) { clearInterval(tick); setInterval(() => { util = 95 + Math.random() * 4; temp = 92.5 + Math.random() * 1.5; clk = 2190 + Math.round(Math.random() * 60); wiggle(); }, 1000); }
+      else { training = false; memGi = 1.302 - .79; util = 0; paint(); }
+      demo.trigger();
+    }, 1000);
+  };
+</script>
+</body>
+</html>

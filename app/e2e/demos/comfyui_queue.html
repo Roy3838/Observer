@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<!-- ComfyUI (ComfyUI_frontend, classic litegraph canvas, dark theme) running its default Z-Image
+     Turbo workflow over a queue of 40 prompts. Colors, node geometry and strings follow the
+     frontend's source: canvas #141414, node title #333 / body #353535, widgets #222 outlined #666,
+     slot colors per type (dark.json); the executing node's #0f0 3px outline and the 6px green
+     progress strip under its title (litegraphService.ts, LGraphNode.drawProgressBar); the action
+     bar's Run button, "{n} active" and "Total: 45%" / "KSampler: 60%" (main.json); an error node's
+     #E00 outline and the "Generation failed" toast. Each job runs the encoders, KSampler (8 steps),
+     VAE Decode and Save Image, whose preview updates. Holds with the queue going until the suite
+     starts it, then ends by ?outcome=: success, the queue drains ("0 active", "40 jobs completed");
+     fail, KSampler runs out of GPU memory: red outline, "Generation failed" / "Not enough GPU
+     memory…", and the queue stops. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>ComfyUI</title>
+<link rel="stylesheet" href="fonts/inter.css">
+<link rel="stylesheet" href="fonts/material-symbols.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; overflow: hidden; font-family: Inter, sans-serif; background: #141414; color: #ddd; }
+  .ms { font-family: 'Material Symbols Outlined'; font-size: 20px; line-height: 1; font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20; }
+  #canvas { position: absolute; inset: 0; background-color: #141414; background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px); background-size: 20px 20px; }
+  .topbar { position: absolute; left: 0; right: 0; top: 0; height: 38px; background: #171718; border-bottom: 1px solid #494a50; display: flex; align-items: center; gap: 4px; padding: 0 10px; font-size: 13px; z-index: 5; }
+  .topbar .logo { font-weight: 700; color: #fff; margin-right: 14px; display: flex; gap: 6px; align-items: center; }
+  .topbar .logo i { width: 18px; height: 18px; border-radius: 4px; background: linear-gradient(135deg, #f0ff41, #0b8ce9); display: block; }
+  .topbar .wt { background: #262729; border-radius: 6px 6px 0 0; padding: 9px 14px; color: #fff; display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+  .topbar .menu { color: #aaa; padding: 0 8px; }
+  .sidebar { position: absolute; left: 0; top: 38px; bottom: 0; width: 48px; background: #171718; border-right: 1px solid #494a50; display: flex; flex-direction: column; align-items: center; gap: 18px; padding-top: 14px; color: #aaa; z-index: 5; }
+  .actionbar { position: absolute; top: 50px; right: 16px; background: #262729; border: 1px solid #494a50; border-radius: 8px; padding: 6px; display: flex; gap: 6px; align-items: center; z-index: 6; overflow: hidden; }
+  .actionbar .batch { width: 44px; height: 32px; border: 1px solid #494a50; border-radius: 6px; display: grid; place-items: center; font-size: 13px; }
+  .actionbar .run { height: 32px; border-radius: 6px; background: #0b8ce9; color: #fff; display: flex; align-items: center; gap: 6px; padding: 0 12px; font-size: 13px; font-weight: 600; }
+  .actionbar .run .chev { border-left: 1px solid rgba(255,255,255,.35); padding-left: 6px; margin-left: 4px; }
+  .actionbar .x { width: 32px; height: 32px; border-radius: 6px; background: #b33a3a; color: #fff; display: grid; place-items: center; }
+  .actionbar .x.off { background: #3a3b3e; color: #777; }
+  .actionbar .active { height: 32px; border: 1px solid #494a50; border-radius: 6px; display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 13px; }
+  .actionbar .active i { width: 8px; height: 8px; border-radius: 50%; background: #00cd72; display: block; animation: pulse 1.2s infinite; }
+  .actionbar .active.idle i { background: #666; animation: none; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .actionbar .prog { position: absolute; left: 0; bottom: 0; height: 3px; background: #0b8ce9; }
+  .inline { position: absolute; top: 98px; right: 18px; font-size: 12px; color: #aaa; display: flex; gap: 14px; z-index: 6; }
+  .node { position: absolute; background: #353535; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.5); font-size: 12px; color: #aaa; }
+  .node .t { height: 30px; background: #333; border-radius: 8px 8px 0 0; display: flex; align-items: center; gap: 8px; padding: 0 10px; color: #999; font-size: 14px; position: relative; }
+  .node .t::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: #666; flex: none; }
+  .node.run { outline: 3px solid #0f0; }
+  .node.err { outline: 3px solid #e00; }
+  .node.run .t, .node.err .t { color: #fff; }
+  .node .pb { position: absolute; left: 0; right: 0; top: 30px; height: 6px; display: none; }
+  .node.run .pb { display: block; }
+  .node .pb i { display: block; height: 100%; background: green; }
+  .node .slots { display: flex; justify-content: space-between; padding: 6px 0 2px; }
+  .node .slots > div { display: flex; flex-direction: column; gap: 0; }
+  .node .slot { height: 20px; display: flex; align-items: center; gap: 6px; padding: 0 10px; }
+  .node .slot.o { justify-content: flex-end; }
+  .node .slot b { width: 8px; height: 8px; border-radius: 50%; display: block; }
+  .node .w { height: 20px; margin: 0 10px 4px; background: #222; border: 1px solid #666; border-radius: 10px; display: flex; align-items: center; justify-content: space-between; padding: 0 10px; color: #999; }
+  .node .w span:last-child { color: #ddd; max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .node .ta { margin: 0 10px 8px; background: #222; border: 1px solid #666; border-radius: 6px; padding: 6px 8px; color: #ddd; height: 70px; overflow: hidden; line-height: 16px; }
+  .node .img { margin: 0 10px 10px; height: 250px; border-radius: 4px; background: #222; display: grid; place-items: center; color: #777; overflow: hidden; position: relative; }
+  .node .img .pic { position: absolute; inset: 0; }
+  .node .img .cap { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.55); font-size: 11px; padding: 3px 6px; color: #ccc; }
+  svg.links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .toast { position: absolute; top: 112px; right: 16px; width: 360px; background: #262729; border: 1px solid #494a50; border-left: 4px solid #b33a3a; border-radius: 8px; padding: 12px 14px; display: none; gap: 10px; z-index: 7; font-size: 13px; }
+  .toast.show { display: flex; }
+  .toast .ms { color: #e5484d; }
+  .toast b { color: #fff; display: block; margin-bottom: 4px; }
+  .toast .act { margin-top: 8px; color: #0b8ce9; font-weight: 600; }
+  .toast.ok { border-left-color: #00cd72; }
+  .toast.ok .ms { color: #00cd72; }
+  .minimap { position: absolute; right: 16px; bottom: 16px; width: 200px; height: 120px; background: rgba(38,39,41,.8); border: 1px solid #494a50; border-radius: 6px; z-index: 5; }
+</style>
+<script src="demo-contract.js"></script>
+</head>
+<body>
+<div id="canvas"><svg class="links" id="links"></svg></div>
+<div class="topbar"><span class="logo"><i></i>ComfyUI</span><span class="menu">Workflow</span><span class="menu">Edit</span><span class="menu">Help</span><span class="wt">z_image_turbo_batch <span class="ms" style="font-size:16px">close</span></span></div>
+<div class="sidebar"><span class="ms">history</span><span class="ms">account_tree</span><span class="ms">deployed_code</span><span class="ms">folder</span><span class="ms">extension</span></div>
+<div class="actionbar" id="actionbar">
+  <span class="batch">1</span>
+  <span class="run"><span class="ms" style="font-size:16px">play_arrow</span>Run<span class="chev ms" style="font-size:16px">expand_more</span></span>
+  <span class="x" id="x"><span class="ms" style="font-size:18px">close</span></span>
+  <span class="active" id="active"><i></i><span id="active-n">38 active</span></span>
+  <span class="prog" id="prog"></span>
+</div>
+<div class="inline" id="inline"><span id="total">Total: 45%</span><span id="cur">KSampler: 60%</span></div>
+<div class="toast" id="toast"><span class="ms">error</span><div><b id="toast-t">Generation failed</b><span id="toast-m">Not enough GPU memory. Try reducing image resolution or batch size and run again.</span><div class="act" id="toast-a">View details</div></div></div>
+<div class="minimap"></div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const C = { MODEL: '#b39ddb', CLIP: '#ffd500', CONDITIONING: '#ffa931', LATENT: '#ff9cf9', VAE: '#ff6e6e', IMAGE: '#64b5f6' };
+  // The default Z-Image Turbo graph (defaultGraph.ts), laid out for a 1280-wide window.
+  const NODES = {
+    unet: { x: 70, y: 70, w: 300, title: 'Load Diffusion Model', out: [['MODEL', 'MODEL']], w8: [['unet_name', 'z_image_turbo_bf16.safetensors'], ['weight_dtype', 'default']] },
+    clip: { x: 70, y: 200, w: 300, title: 'Load CLIP', out: [['CLIP', 'CLIP']], w8: [['clip_name', 'qwen_3_4b.safetensors'], ['type', 'lumina2'], ['device', 'default']] },
+    vae: { x: 70, y: 350, w: 300, title: 'Load VAE', out: [['VAE', 'VAE']], w8: [['vae_name', 'ae.safetensors']] },
+    latent: { x: 70, y: 450, w: 300, title: 'EmptySD3LatentImage', out: [['LATENT', 'LATENT']], w8: [['width', '1024'], ['height', '1024'], ['batch_size', '1']] },
+    aura: { x: 410, y: 70, w: 250, title: 'ModelSamplingAuraFlow', in: [['model', 'MODEL']], out: [['MODEL', 'MODEL']], w8: [['shift', '3.00']] },
+    pos: { x: 410, y: 175, w: 250, title: 'CLIP Text Encode (Prompt)', in: [['clip', 'CLIP']], out: [['CONDITIONING', 'CONDITIONING']], text: 'anime RPG game style, cute anime girl with gigantic fennec ears and a big fluffy tail, long wavy blonde hair, large blue eyes, cozy cabin interior' },
+    neg: { x: 410, y: 330, w: 250, title: 'CLIP Text Encode (Prompt)', in: [['clip', 'CLIP']], out: [['CONDITIONING', 'CONDITIONING']], text: 'low quality, bad anatomy, extra digits, blurry, watermark' },
+    ks: { x: 700, y: 70, w: 250, title: 'KSampler', in: [['model', 'MODEL'], ['positive', 'CONDITIONING'], ['negative', 'CONDITIONING'], ['latent_image', 'LATENT']], out: [['LATENT', 'LATENT']],
+      w8: [['seed', '42'], ['control_after_generate', 'increment'], ['steps', '8'], ['cfg', '1.0'], ['sampler_name', 'res_multistep'], ['scheduler', 'simple'], ['denoise', '1.00']] },
+    dec: { x: 700, y: 400, w: 200, title: 'VAE Decode', in: [['samples', 'LATENT'], ['vae', 'VAE']], out: [['IMAGE', 'IMAGE']] },
+    save: { x: 980, y: 150, w: 280, title: 'Save Image', in: [['images', 'IMAGE']], w8: [['filename_prefix', 'ComfyUI']], img: true },
+  };
+  const LINKS = [['unet', 0, 'aura', 0], ['aura', 0, 'ks', 0], ['clip', 0, 'pos', 0], ['clip', 0, 'neg', 0], ['pos', 0, 'ks', 1], ['neg', 0, 'ks', 2], ['latent', 0, 'ks', 3], ['ks', 0, 'dec', 0], ['vae', 0, 'dec', 1], ['dec', 0, 'save', 0]];
+  const canvas = $('canvas');
+  for (const [id, n] of Object.entries(NODES)) {
+    const el = document.createElement('div');
+    el.className = 'node'; el.id = `n-${id}`;
+    el.style.cssText = `left:${n.x}px;top:${n.y}px;width:${n.w}px`;
+    const ins = (n.in || []).map(([l, t]) => `<div class="slot"><b style="background:${C[t]}"></b>${l}</div>`).join('');
+    const outs = (n.out || []).map(([l, t]) => `<div class="slot o">${l}<b style="background:${C[t]}"></b></div>`).join('');
+    el.innerHTML = `<div class="t">${n.title}</div><div class="pb"><i></i></div><div class="slots"><div>${ins}</div><div>${outs}</div></div>`
+      + (n.w8 || []).map(([k, v]) => `<div class="w"><span>${k}</span><span>${v}</span></div>`).join('')
+      + (n.text ? `<div class="ta">${n.text}</div>` : '')
+      + (n.img ? `<div class="img" id="img"><div class="pic" id="pic"></div><div class="cap" id="cap">ComfyUI_00412_.png</div></div>` : '');
+    canvas.append(el);
+  }
+  const drawLinks = () => {
+    let s = '';
+    for (const [a, ai, b, bi] of LINKS) {
+      const A = $(`n-${a}`).querySelectorAll('.slot.o b')[ai].getBoundingClientRect(), B = $(`n-${b}`).querySelectorAll('.slot:not(.o) b')[bi].getBoundingClientRect();
+      const x1 = A.x + 4, y1 = A.y + 4, x2 = B.x + 4, y2 = B.y + 4, d = Math.max(40, (x2 - x1) / 2);
+      const type = (NODES[a].out[ai] || [])[1];
+      s += `<path d="M${x1},${y1} C${x1 + d},${y1} ${x2 - d},${y2} ${x2},${y2}" stroke="${C[type]}" stroke-width="3" fill="none" opacity=".8"/>`;
+    }
+    $('links').innerHTML = s;
+  };
+  drawLinks();
+
+  let counter = 412, active = 38, done = 2, state = 'running';
+  const picture = () => {
+    const h = Math.floor(Math.random() * 360);
+    $('pic').style.background = `radial-gradient(circle at ${30 + Math.random() * 40}% 35%, hsl(${h},70%,75%) 0 18%, transparent 19%), radial-gradient(circle at 50% 120%, hsl(${(h + 40) % 360},55%,45%) 0 45%, transparent 46%), linear-gradient(160deg, hsl(${(h + 200) % 360},45%,35%), hsl(${(h + 260) % 360},50%,18%))`;
+    $('cap').textContent = `ComfyUI_${String(counter).padStart(5, '0')}_.png`;
+  };
+  picture();
+  // One job: encoders, KSampler (8 steps), VAE Decode, Save Image: ~20 s.
+  const STAGES = [['pos', 1000], ['neg', 800], ['ks', 14000], ['dec', 2500], ['save', 900]];
+  let job = null;
+  const setRun = (id, frac) => {
+    document.querySelectorAll('.node.run').forEach(n => n.classList.remove('run'));
+    if (id) { $(`n-${id}`).classList.add('run'); $(`n-${id}`).querySelector('.pb i').style.width = `${(frac ?? 0) * 100}%`; }
+  };
+  const tickJob = () => {
+    if (state !== 'running') return;
+    const total = STAGES.reduce((a, s) => a + s[1], 0);
+    if (!job) job = { at: Date.now() };
+    let t = Date.now() - job.at, k = 0;
+    while (k < STAGES.length && t >= STAGES[k][1]) { t -= STAGES[k][1]; k++; }
+    if (k >= STAGES.length) {
+      counter++; done++; active = Math.max(0, active - 1); picture(); job = null;
+      paintBar(); return k;
+    }
+    const [id, ms] = STAGES[k], frac = t / ms;
+    setRun(id, id === 'ks' ? Math.floor(frac * 8) / 8 : null);
+    const totalFrac = (STAGES.slice(0, k).reduce((a, s) => a + s[1], 0) + t) / total;
+    $('total').textContent = `Total: ${Math.floor(totalFrac * 100)}%`;
+    $('cur').textContent = `${NODES[id].title.replace(' (Prompt)', '')}: ${Math.floor(frac * 100)}%`;
+    $('prog').style.width = `${totalFrac * 100}%`;
+  };
+  const paintBar = () => {
+    $('active-n').textContent = `${active} active`;
+    $('active').classList.toggle('idle', active === 0 || state !== 'running');
+    $('x').classList.toggle('off', state !== 'running');
+  };
+  paintBar();
+  let loop = setInterval(tickJob, 250);
+
+  demo.onStart = durationMs => {
+    // The rest of the queue: as many jobs as fit in durationMs.
+    const per = STAGES.reduce((a, s) => a + s[1], 0);
+    const end = Date.now() + durationMs;
+    const fail = demo.outcome === 'fail';
+    active = Math.max(1, Math.round(durationMs / per)); paintBar();
+    const watch = setInterval(() => {
+      if (fail && Date.now() >= end && job && Date.now() - job.at > STAGES[0][1] + STAGES[1][1] + 2500) {
+        // Out of GPU memory in the middle of a KSampler run.
+        clearInterval(watch); clearInterval(loop); state = 'error'; active = 0;
+        setRun(null); $('n-ks').classList.add('err');
+        $('inline').style.display = 'none'; $('prog').style.width = '0';
+        $('toast').classList.add('show');
+        paintBar(); demo.trigger();
+      } else if (!fail && active === 0) {
+        clearInterval(watch); clearInterval(loop); state = 'idle';
+        setRun(null); $('inline').style.display = 'none'; $('prog').style.width = '0';
+        const t = $('toast'); t.classList.add('show', 'ok'); t.querySelector('.ms').textContent = 'check_circle';
+        $('toast-t').textContent = `${done} jobs completed`; $('toast-m').textContent = ''; $('toast-a').textContent = '';
+        paintBar(); demo.trigger();
+      } else if (fail && active <= 1) active = 1;  // the failing run keeps one job going
+    }, 250);
+  };
+</script>
+</body>
+</html>

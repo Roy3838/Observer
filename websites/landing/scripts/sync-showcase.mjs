@@ -1,4 +1,4 @@
-// Builds the landing page's When / Then wheels from the ground truth (app/src/utils/groundTruth.ts),
+// Builds the landing page's When / Then wheels from the ground truth (dataset/groundTruth.ts),
 // the same list the MCP e2e suite tests: one pair per demo, the row marked `show`, running against
 // the same demo page, copied here from app/e2e/demos/.
 //
@@ -17,7 +17,7 @@ const app = resolve(landing, '../../app');
 const demos = join(app, 'e2e/demos');
 
 const outfile = join(tmpdir(), `observer-ground-truth-${process.pid}.mjs`);
-buildSync({ entryPoints: [join(app, 'src/utils/groundTruth.ts')], bundle: true, format: 'esm', platform: 'node', outfile, logLevel: 'error' });
+buildSync({ entryPoints: [resolve(landing, '../../dataset/groundTruth.ts')], bundle: true, format: 'esm', platform: 'node', outfile, logLevel: 'error' });
 const { GROUND_TRUTH, CHANNELS, NOTIFY } = await import(pathToFileURL(outfile).href);
 rmSync(outfile, { force: true });
 

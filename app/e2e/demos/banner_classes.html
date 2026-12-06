@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<!-- Ellucian Banner 9 Student Registration, "Browse Classes" search results for CS 1332, Spring 2027,
+     at a made-up school (course title, CRNs, instructors and buildings are invented). Layout and strings come from Banner 9 screenshots in university help pages
+     and Ellucian's docs: the header bar in the school color, breadcrumbs "Student • Registration •
+     Select a Term • Browse Classes", "Search Results — 5 Classes", "Term: Spring 2027 Course Number:
+     1332", the green "Search Again" button, 12 px Arial table (Title | Subject Description | Course
+     Number | Section | Hours | CRN | Term | Instructor | Meeting Times | Campus | Status), day boxes
+     filled #0A4982, and Status lines "FULL: 0 of 150 seats remain." (red on #FAE5DC with a "!"),
+     "12 of 20 seats remain.", "61 of 100 waitlist seats remain.", "Open Seats Reserved for Waitlisted
+     Only.". The results are re-run every 20 s (as a seat-watch tab would). Section A holds FULL with
+     its waitlist filling until the suite starts it, then ends by ?outcome=: success, section A shows
+     "1 of 150 seats remain."; other, section B gets a seat but it's reserved for the waitlist, and
+     A stays FULL (a near miss). -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Browse Classes</title>
+<link rel="stylesheet" href="fonts/open-sans.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; overflow: hidden; background: #f4f4f4; font-family: Arial, "Liberation Sans", "Open Sans", sans-serif; color: #333; font-size: 12px; display: flex; flex-direction: column; }
+  .top { height: 52px; flex: none; background: #1f3a5f; color: #fff; display: flex; align-items: center; padding: 0 14px; gap: 14px; }
+  .top .burger { font-size: 22px; }
+  .top .logo { font-family: Georgia, serif; font-size: 18px; font-weight: 700; letter-spacing: .3px; }
+  .top .r { margin-left: auto; display: flex; gap: 18px; align-items: center; font-size: 13px; }
+  .top .r .u { width: 30px; height: 30px; border-radius: 50%; background: #fff; color: #1f3a5f; display: grid; place-items: center; font-weight: 700; }
+  .crumbs { height: 34px; flex: none; background: #fff; border-bottom: 1px solid #d6d6d6; display: flex; align-items: center; padding: 0 16px; font-size: 13px; color: #1f3a5f; gap: 6px; }
+  .crumbs span.g { color: #666; }
+  h1 { margin: 0; padding: 14px 16px 8px; font-size: 22px; font-weight: 400; color: #333; flex: none; }
+  .panel { margin: 0 16px 16px; background: #fff; border: 1px solid #d6d6d6; flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .ph { display: flex; align-items: center; padding: 10px 12px; border-bottom: 1px solid #d6d6d6; gap: 20px; }
+  .ph b { font-size: 14px; }
+  .ph .terms { color: #555; }
+  .ph .again { margin-left: auto; background: #5c9b2c; color: #fff; border-radius: 3px; padding: 6px 14px; font-weight: 700; }
+  .tw { flex: 1; overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th { background: #f0f0f0; text-align: left; font-weight: 700; padding: 8px 6px; border-bottom: 1px solid #cfcfcf; border-right: 1px solid #e2e2e2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  td { padding: 8px 6px; border-bottom: 1px solid #e2e2e2; vertical-align: top; overflow: hidden; }
+  tr:nth-child(even) td { background: #f8f8f8; }
+  td a { color: #1e5799; text-decoration: none; }
+  .days { display: flex; gap: 1px; margin-bottom: 3px; }
+  .days i { width: 15px; height: 15px; border: 1px solid #b7b7b7; font-style: normal; font-size: 9px; display: grid; place-items: center; color: #888; background: #fff; }
+  .days i.on { background: #0a4982; border-color: #0a4982; color: #fff; }
+  .mt { font-size: 11px; color: #555; line-height: 15px; }
+  .st { line-height: 16px; }
+  .st .full { display: inline-block; color: #cc0000; background: #fae5dc; padding: 1px 4px; }
+  .st .full::before { content: '!'; display: inline-grid; place-items: center; width: 13px; height: 13px; border-radius: 50%; background: #cc0000; color: #fff; font-weight: 700; font-size: 10px; margin-right: 4px; }
+  .st .wl { color: #555; }
+  .st .res { color: #555; font-style: italic; }
+  .pg { flex: none; height: 38px; border-top: 1px solid #d6d6d6; display: flex; align-items: center; padding: 0 12px; gap: 10px; color: #555; }
+  .pg .r { margin-left: auto; }
+</style>
+<script src="demo-contract.js"></script>
+</head>
+<body>
+<div class="top"><span class="burger">☰</span><span class="logo">Northwind State University</span><div class="r"><span>⚙</span><span>Jordan Avery</span><span class="u">JA</span></div></div>
+<div class="crumbs">Student <span class="g">•</span> Registration <span class="g">•</span> Select a Term <span class="g">•</span> <span class="g">Browse Classes</span></div>
+<h1>Browse Classes</h1>
+<div class="panel">
+  <div class="ph"><b>Search Results — 5 Classes</b><span class="terms">Term: Spring 2027&nbsp;&nbsp; Course Number: 1332</span><span class="again">Search Again</span></div>
+  <div class="tw"><table>
+    <colgroup><col style="width:15%"><col style="width:8%"><col style="width:5%"><col style="width:5%"><col style="width:4%"><col style="width:5%"><col style="width:7%"><col style="width:10%"><col style="width:19%"><col style="width:6%"><col style="width:16%"></colgroup>
+    <thead><tr><th>Title</th><th>Subject Description</th><th>Course Number</th><th>Section</th><th>Hours</th><th>CRN</th><th>Term</th><th>Instructor</th><th>Meeting Times</th><th>Campus</th><th>Status</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+  <div class="pg"><span>◀ ◀ &nbsp;Page 1 of 1&nbsp; ▶ ▶</span><span>10 ▾ Per Page</span><span class="r">Records: 5</span></div>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const TITLE = '<a>Data Structures and Program Design</a>';
+  const SECS = [
+    { s: 'A', crn: 41208, who: 'Avery, Lena (Primary)', days: [0, 1, 0, 1, 0, 1, 0], time: '08:25 AM - 09:15 AM', bld: 'Halvorsen Hall', room: '1443', cap: 150, seats: 0, wcap: 100, wl: 61 },
+    { s: 'B', crn: 41215, who: 'Chen, Marcus (Primary)', days: [0, 1, 0, 1, 0, 1, 0], time: '11:00 AM - 11:50 AM', bld: 'Halvorsen Hall', room: '1456', cap: 130, seats: 0, wcap: 100, wl: 23, reserved: false },
+    { s: 'D', crn: 41222, who: 'Okafor, Sam (Primary)', days: [0, 0, 1, 0, 1, 0, 0], time: '03:30 PM - 04:45 PM', bld: 'Pruitt Lecture Center', room: '103', cap: 20, seats: 12, wcap: 10, wl: 10 },
+    { s: 'R', crn: 41239, who: 'Park, Leo (Primary)', days: [0, 0, 1, 0, 1, 0, 0], time: '05:00 PM - 06:15 PM', bld: 'Ostrander Commons', room: '144', cap: 40, seats: 2, wcap: 20, wl: 20, reserved: true },
+    { s: 'O', crn: 41246, who: 'Wu, Dana (Primary)', days: [0, 0, 0, 0, 0, 0, 0], time: 'None', bld: 'None', room: 'None', cap: 60, seats: 0, wcap: 30, wl: 4 },
+  ];
+  const status = c => {
+    const seat = c.seats === 0 ? `<span class="full">FULL: 0 of ${c.cap} seats remain.</span>` : `<span>${c.seats} of ${c.cap} seats remain.</span>`;
+    return `<div class="st" id="st-${c.s}" data-seats="${c.seats}" data-wl="${c.wl}" data-reserved="${c.reserved ? 1 : 0}">${seat}<div class="wl">${c.wl} of ${c.wcap} waitlist seats remain.</div>${c.reserved !== undefined ? `<div class="res"${c.reserved ? '' : ' style="visibility:hidden"'}>Open Seats Reserved for Waitlisted Only.</div>` : ''}</div>`;
+  };
+  const paint = () => {
+    $('rows').innerHTML = SECS.map(c => `<tr id="row-${c.s}"><td>${TITLE}</td><td>Computer Science</td><td>1332</td><td>${c.s}</td><td>3</td><td>${c.crn}</td><td>Spring 2027</td><td><a>${c.who}</a></td><td>${c.time === 'None' ? '<div class="mt">Online</div>' : `<div class="days">${'SMTWTFS'.split('').map((d, i) => `<i class="${c.days[i] ? 'on' : ''}">${d}</i>`).join('')}</div><div class="mt">${c.time} Type: Class<br>Building: ${c.bld} Room: ${c.room}<br>Start Date: 01/11/2027 End Date: 05/06/2027</div>`}</td><td>Main</td><td>${status(c)}</td></tr>`).join('');
+  };
+  paint();
+  // Re-run the search every 20 s: waitlists fill up slowly.
+  const refresh = setInterval(() => {
+    for (const c of SECS) if (c.wl > 0 && Math.random() < 0.15) c.wl--;
+    paint();
+  }, 20000);
+
+  demo.onStart = durationMs => {
+    const A = SECS[0], B = SECS[1];
+    setTimeout(() => {
+      if (demo.outcome === 'other') { B.seats = 1; B.reserved = true; }
+      else { A.seats = 1; }
+      paint();
+      demo.trigger();
+    }, durationMs);
+  };
+</script>
+</body>
+</html>
