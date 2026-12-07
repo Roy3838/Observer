@@ -162,6 +162,8 @@ export interface ToolContext {
    * `ask_user_info` degrades to telling the model to ask in chat instead.
    */
   requestUserInfo?: (req: UserInfoRequest) => Promise<UserInfoResponse>;
+  /** The signed-in user's email. Set by the external MCP bridge, for ask_user_info channel='email'. */
+  userEmail?: () => string | undefined;
 }
 
 /**

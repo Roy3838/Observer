@@ -5,6 +5,7 @@
 mod commands;
 mod controls;
 mod install_cli;
+mod mcp_relay;
 mod notifications;
 mod overlay;
 mod shortcuts;
@@ -1215,6 +1216,33 @@ fn get_server_url(server_url: State<Mutex<ServerUrl>>) -> String {
     server_url.lock().unwrap().0.clone()
 }
 
+/// MCP mode: launched by `observe mcp` (or `OBSERVER_MCP=1 pnpm tauri dev`). Only then does
+/// Observer serve the MCP relay and write its token; otherwise nothing MCP-related runs.
+fn mcp_mode() -> bool {
+    std::env::args().any(|a| a == "--mcp") || std::env::var_os("OBSERVER_MCP").is_some()
+}
+
+#[tauri::command]
+fn mcp_enabled() -> bool {
+    mcp_mode()
+}
+
+#[cfg(debug_assertions)]
+fn start_mcp_relay_server() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
+        match tokio::net::TcpListener::bind("127.0.0.1:3838").await {
+            Ok(listener) => {
+                log::info!("MCP relay listening on http://127.0.0.1:3838");
+                if let Err(e) = axum::serve(listener, mcp_relay::router::<()>()).await {
+                    log::error!("MCP relay error: {}", e);
+                }
+            }
+            Err(e) => log::error!("MCP relay: failed to bind 127.0.0.1:3838: {}", e),
+        }
+    });
+}
+
 #[cfg(all(not(debug_assertions)))]
 fn start_static_server(app_handle: tauri::AppHandle) {
     let rt = tokio::runtime::Runtime::new().unwrap();
@@ -1225,6 +1253,20 @@ fn start_static_server(app_handle: tauri::AppHandle) {
 
         let server_url_state = app_handle.state::<Mutex<ServerUrl>>();
         *server_url_state.lock().unwrap() = ServerUrl(url.clone());
+
+        // Bind before building the router: the MCP relay writes its token when it's built, and
+        // an instance that can't own the port must not overwrite the running one's token.
+        let listener = match tokio::net::TcpListener::bind(&addr_str).await {
+            Ok(l) => l,
+            Err(e) => {
+                log::error!(
+                    "FATAL: Failed to bind to address {}. Is another instance running? Error: {}",
+                    addr_str,
+                    e
+                );
+                return;
+            }
+        };
 
         let resource_path = app_handle
             .path()
@@ -1244,7 +1286,7 @@ fn start_static_server(app_handle: tauri::AppHandle) {
             http_client: Client::new(),
         };
 
-        let app = Router::new()
+        let mut app = Router::new()
             .route("/v1/*path", any(proxy_handler))
             .route("/api/*path", any(proxy_handler))
             .route("/ask", axum::routing::post(notifications::ask_handler))
@@ -1277,27 +1319,18 @@ fn start_static_server(app_handle: tauri::AppHandle) {
             .route(
                 "/commands",
                 axum::routing::post(commands::post_commands_handler),
-            )
+            );
+        if mcp_mode() {
+            app = app.merge(mcp_relay::router());
+        }
+        let app = app
             .fallback_service(ServeDir::new(resource_path))
             .with_state(state)
             .layer(cors);
 
-        let listener = tokio::net::TcpListener::bind(&addr_str).await;
-
-        match listener {
-            Ok(l) => {
-                log::info!("Web server listening on {}", url);
-                if let Err(e) = axum::serve(l, app.into_make_service()).await {
-                    log::error!("Server error: {}", e);
-                }
-            }
-            Err(e) => {
-                log::error!(
-                    "FATAL: Failed to bind to address {}. Is another instance running? Error: {}",
-                    addr_str,
-                    e
-                );
-            }
+        log::info!("Web server listening on {}", url);
+        if let Err(e) = axum::serve(listener, app.into_make_service()).await {
+            log::error!("Server error: {}", e);
         }
     });
 }
@@ -1452,6 +1485,10 @@ pub fn run() {
                 let server_url_state = app.state::<Mutex<ServerUrl>>();
                 let dev_url = app.config().build.dev_url.clone().unwrap();
                 *server_url_state.lock().unwrap() = ServerUrl(dev_url.to_string());
+                // Vite serves the page in dev, so only the MCP relay listens on 3838.
+                if mcp_mode() {
+                    std::thread::spawn(start_mcp_relay_server);
+                }
             }
 
             // System tray
@@ -1559,6 +1596,7 @@ pub fn run() {
         .plugin(tauri_plugin_os::init())
         .invoke_handler(tauri::generate_handler![
             get_server_url,
+            mcp_enabled,
             set_ollama_url,
             get_ollama_url,
             check_ollama_servers,

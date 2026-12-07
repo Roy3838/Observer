@@ -1,5 +1,6 @@
 mod auth;
 mod config;
+mod mcp;
 mod notify;
 mod preflight;
 mod runner;
@@ -52,6 +53,8 @@ enum Commands {
     Logout,
     /// Show current auth status
     Whoami,
+    /// Run as a stdio MCP server that drives the Observer app (e.g. `claude mcp add observer -- observe mcp`)
+    Mcp,
 }
 
 #[tokio::main]
@@ -79,6 +82,13 @@ async fn main() {
                 auth::whoami();
                 return;
             }
+            Commands::Mcp => {
+                if let Err(e) = mcp::run().await {
+                    eprintln!("{}", e);
+                    std::process::exit(1);
+                }
+                return;
+            }
         }
     }
 
@@ -88,6 +98,7 @@ async fn main() {
         eprintln!("       observe login");
         eprintln!("       observe logout");
         eprintln!("       observe whoami");
+        eprintln!("       observe mcp");
         eprintln!();
         eprintln!("Options:");
         eprintln!("       --discord     Configure Discord webhook");

@@ -204,10 +204,10 @@ async function withVerifyWarnings(agentId: string, it: IterationData, result: To
 /** The iteration get_iteration last returned per agent (agent_id mode), so a repeat call waits for a newer one. */
 const lastSeenIteration = new Map<string, string>();
 
-const NOTIFY_METHODS: NotifyMethod[] = ['browser', 'system', 'email', 'whatsapp', 'sms', 'voice', 'telegram', 'discord', 'pushover'];
+export const NOTIFY_METHODS: NotifyMethod[] = ['browser', 'system', 'email', 'whatsapp', 'sms', 'voice', 'telegram', 'discord', 'pushover'];
 
 /** How the agent code uses what kind='method' returned, spelled out so the model can't mix codes up. */
-const METHOD_USAGE: Record<NotifyMethod, (v: string) => string> = {
+export const METHOD_USAGE: Record<NotifyMethod, (v: string) => string> = {
   browser: () => 'notify(title, message)',
   system: () => 'system_notify(body, title?)',
   email: v => `sendEmail("${v}", message, images?)`,

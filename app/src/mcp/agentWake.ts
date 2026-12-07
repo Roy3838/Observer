@@ -20,9 +20,16 @@ export interface AgentWake {
 }
 
 let inbox: ((wake: AgentWake) => void) | null = null;
+let externalInbox: ((wake: AgentWake) => void) | null = null;
+
+/** MCP mode: agents' messages go to outside MCP clients (externalInbox.ts), not the in-app chat. */
+export function setExternalInbox(receive: (wake: AgentWake) => void): void {
+  externalInbox = receive;
+}
 
 /** Queue a message for the MCP. Throws when no MCP is mounted to receive it. */
 export function wakeMCP(wake: AgentWake): void {
+  if (externalInbox) return externalInbox(wake);
   if (!inbox) throw new Error('No MCP is open in Observer to receive this message.');
   inbox(wake);
 }

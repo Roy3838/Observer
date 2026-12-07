@@ -4,9 +4,24 @@ use std::path::PathBuf;
 const BUNDLED_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub fn try_install_cli() {
+    #[cfg(not(debug_assertions))]
+    if let Err(e) = record_app_path() {
+        log::warn!("Couldn't record the app path for `observe mcp` (non-fatal): {}", e);
+    }
     if let Err(e) = install_cli_inner() {
         log::warn!("observe CLI install skipped (non-fatal): {}", e);
     }
+}
+
+/// Where `observe mcp` finds this app to launch it in MCP mode: <config_dir>/observe/app-path.
+/// Release builds only, so a dev build never becomes what Claude Code launches.
+#[cfg(not(debug_assertions))]
+fn record_app_path() -> Result<(), Box<dyn std::error::Error>> {
+    let exe = std::env::current_exe()?;
+    let dir = dirs::config_dir().ok_or("no config directory")?.join("observe");
+    std::fs::create_dir_all(&dir)?;
+    std::fs::write(dir.join("app-path"), exe.to_string_lossy().as_bytes())?;
+    Ok(())
 }
 
 fn install_cli_inner() -> Result<(), Box<dyn std::error::Error>> {

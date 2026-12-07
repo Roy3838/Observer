@@ -16,7 +16,8 @@ import { useRemoteControl, type RemoteControlState } from './useRemoteControl';
 import { useAgentWake } from './agentWake';
 import UserInfoModal from '@components/AICreator/UserInfoModal';
 import PipDebugPanel from '@components/debug/PipDebugPanel';
-import { isMobile } from '@utils/platform';
+import { isDesktop, isMobile } from '@utils/platform';
+import { invoke } from '@tauri-apps/api/core';
 
 const DEFAULT_MODEL = 'gemini-2.5-flash-lite-free';
 
@@ -32,10 +33,12 @@ const MCPContext = createContext<MCPContextValue | null>(null);
 interface MCPProviderProps {
   getToken: TokenProvider;
   isUsingObServer: boolean;
+  /** The signed-in user's email, for outside MCP clients (ask_user_info channel='email'). */
+  userEmail?: string;
   children: React.ReactNode;
 }
 
-export const MCPProvider: React.FC<MCPProviderProps> = ({ getToken, isUsingObServer, children }) => {
+export const MCPProvider: React.FC<MCPProviderProps> = ({ getToken, isUsingObServer, userEmail, children }) => {
   const [modelName, setModelName] = useState(DEFAULT_MODEL);
   const mcp = useMCP({
     getToken,
@@ -46,16 +49,24 @@ export const MCPProvider: React.FC<MCPProviderProps> = ({ getToken, isUsingObSer
   const remote = useRemoteControl(mcp, getToken);
   // So do messages from agents (mcp() in agent code), once the MCP is idle.
   useAgentWake(mcp);
-  // End-to-end suite hooks (app/e2e), only when served with VITE_E2E=1. Refs so the hooks
-  // always reach this render's mcp and getToken.
-  const e2eRef = useRef({ mcp: { ...mcp, modelName }, getToken });
-  e2eRef.current = { mcp: { ...mcp, modelName }, getToken };
+  // Refs so the hooks below always reach this render's mcp, getToken and userEmail.
+  const latestRef = useRef({ mcp: { ...mcp, modelName }, getToken, userEmail });
+  latestRef.current = { mcp: { ...mcp, modelName }, getToken, userEmail };
+  // End-to-end suite hooks (app/e2e), only when served with VITE_E2E=1.
   useEffect(() => {
     if (import.meta.env.VITE_E2E !== '1') return;
     import('./e2e').then(m => m.installE2EHooks({
-      mcp: () => e2eRef.current.mcp,
-      getToken: () => e2eRef.current.getToken,
+      mcp: () => latestRef.current.mcp,
+      getToken: () => latestRef.current.getToken,
     }));
+  }, []);
+  // Outside MCP clients (`observe mcp`) reach these same tools through the local relay, only
+  // when the desktop app was launched in MCP mode. See bridge.ts.
+  useEffect(() => {
+    if (!isDesktop()) return;
+    invoke<boolean>('mcp_enabled').then(enabled => {
+      if (enabled) import('./bridge').then(m => m.startMcpBridge(() => latestRef.current));
+    }).catch(() => {});
   }, []);
   return (
     <MCPContext.Provider value={{ ...mcp, modelName, setModelName, remote }}>

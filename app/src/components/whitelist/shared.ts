@@ -16,6 +16,8 @@ import { openExternal } from '@utils/platform';
 import { SensorSettings } from '@utils/settings';
 import type { PhoneChannel } from '@utils/whitelistCode';
 import { fetchStatus, notifyRemoteLinked, type RemoteStatus } from '../../mcp/remote';
+import type { NotifyMethod } from '../../mcp/types';
+import { browserNotifyReady } from '@utils/handlers/utils';
 
 export const OBSERVER_WHATSAPP = '+1 (555) 783-4727';
 export const OBSERVER_WHATSAPP_PLAIN = '15557834727';
@@ -139,7 +141,7 @@ export function useWhitelistPolling(
  */
 export type PhonePairing = 'ready' | 'waiting' | 'dead';
 
-async function phonePairing(code: string, token: string, channel: WhitelistChannel | undefined, lookUp: boolean): Promise<PhonePairing | null> {
+export async function phonePairing(code: string, token: string, channel: WhitelistChannel | undefined, lookUp: boolean): Promise<PhonePairing | null> {
   const headers = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` };
   try {
     const check = await fetch('https://api.observer-ai.com/tools/is-whitelisted', {
@@ -261,4 +263,42 @@ export function useTelegramStatus(enabled = true) {
   };
 
   return { code, status, linked: !!status?.linked, rotate };
+}
+
+/**
+ * The value for `method` if it already works, without showing anything: a connected phone or
+ * Telegram code, a contact the user confirmed before, granted notification permission.
+ * null means it needs setting up.
+ */
+export async function silentValue(method: NotifyMethod, getToken: () => Promise<string | undefined>): Promise<string | null> {
+  switch (method) {
+    case 'system':
+      return SensorSettings.getSystemNotifyConfirmed() ? '' : null;
+    case 'browser':
+      return browserNotifyReady() ? '' : null;
+    case 'whatsapp':
+    case 'sms':
+    case 'voice': {
+      const order: PhoneChannel[] = method === 'sms' ? ['sms'] : method === 'voice' ? ['whatsapp', 'sms'] : ['whatsapp'];
+      const codes = order.map(c => SensorSettings.getPhoneCode(c)).filter((c): c is string => !!c);
+      if (codes.length === 0) return null;
+      const token = await getToken();
+      if (!token) return null;
+      for (const code of codes) {
+        if ((await checkNumber(code, token, method)).isWhitelisted) return code;
+      }
+      return null;
+    }
+    case 'telegram': {
+      const code = SensorSettings.getTelegramCode();
+      if (!code) return null;
+      const status = await fetchStatus('telegram', code).catch(() => null);
+      return status?.linked ? code : null;
+    }
+    case 'email':
+      // Always shown: the user sees which address it goes to before agreeing.
+      return null;
+    default:
+      return SensorSettings.getNotificationContact(method) || null;
+  }
 }

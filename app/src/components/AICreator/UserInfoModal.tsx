@@ -35,14 +35,14 @@ import {
 import { FaWhatsapp, FaTelegramPlane } from 'react-icons/fa';
 import WhitelistQR from '@components/whitelist/WhitelistQR';
 import TelegramQR from '@components/whitelist/TelegramQR';
-import { usePhonePairing, useTelegramStatus, checkNumber } from '@components/whitelist/shared';
+import { usePhonePairing, useTelegramStatus, silentValue } from '@components/whitelist/shared';
 import { useAuth } from '@contexts/AuthContext';
 import { SensorSettings } from '@utils/settings';
 import { isDesktop, isIOS } from '@utils/platform';
-import { requestPhoneLockPermission, sendTestNotification, browserNotifyReady } from '@utils/handlers/utils';
+import { requestPhoneLockPermission, sendTestNotification } from '@utils/handlers/utils';
 import { captureScreen, captureCamera } from '../../mcp/capture';
 import { startStatusPip } from '@utils/statusPip';
-import { fetchStatus, type RemoteChannel } from '../../mcp/remote';
+import type { RemoteChannel } from '../../mcp/remote';
 import type { NotifyMethod, UserInfoRequest, UserInfoResponse } from '../../mcp/types';
 import type { RemoteControlState } from '../../mcp/useRemoteControl';
 import type { PhoneChannel } from '@utils/whitelistCode';
@@ -302,44 +302,6 @@ const BackgroundModal: React.FC<UserInfoModalProps> = ({ req, onResolve }) => {
 };
 
 // ---- method ---------------------------------------------------------------------------------
-
-/**
- * The value for `method` if it already works, without showing anything: a connected phone or
- * Telegram code, a contact the user confirmed before, granted notification permission.
- * null means it needs setting up.
- */
-async function silentValue(method: NotifyMethod, getToken: () => Promise<string | undefined>): Promise<string | null> {
-  switch (method) {
-    case 'system':
-      return SensorSettings.getSystemNotifyConfirmed() ? '' : null;
-    case 'browser':
-      return browserNotifyReady() ? '' : null;
-    case 'whatsapp':
-    case 'sms':
-    case 'voice': {
-      const order: PhoneChannel[] = method === 'sms' ? ['sms'] : method === 'voice' ? ['whatsapp', 'sms'] : ['whatsapp'];
-      const codes = order.map(c => SensorSettings.getPhoneCode(c)).filter((c): c is string => !!c);
-      if (codes.length === 0) return null;
-      const token = await getToken();
-      if (!token) return null;
-      for (const code of codes) {
-        if ((await checkNumber(code, token, method)).isWhitelisted) return code;
-      }
-      return null;
-    }
-    case 'telegram': {
-      const code = SensorSettings.getTelegramCode();
-      if (!code) return null;
-      const status = await fetchStatus('telegram', code).catch(() => null);
-      return status?.linked ? code : null;
-    }
-    case 'email':
-      // Always shown: the user sees which address it goes to before agreeing.
-      return null;
-    default:
-      return SensorSettings.getNotificationContact(method) || null;
-  }
-}
 
 /** The pairing behind a method's code, when it's one that can mirror. A call's code is paired
  *  either by SMS, which can't, or on WhatsApp. */

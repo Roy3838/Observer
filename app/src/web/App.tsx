@@ -1052,7 +1052,7 @@ function AppContent() {
 
   return (
     <div className="app-container bg-gray-50">
-     <MCPProvider getToken={getToken} isUsingObServer={isUsingObServer}>
+     <MCPProvider getToken={getToken} isUsingObServer={isUsingObServer} userEmail={user?.email}>
       <style>
         {`
           @keyframes memory-flash {
