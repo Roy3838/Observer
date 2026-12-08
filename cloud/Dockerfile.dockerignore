@@ -1,0 +1,13 @@
+# Only what the build needs; the repo root holds a lot of unrelated and private files.
+*
+!app
+!cli
+!dataset
+!cloud/supervisord.conf
+!cloud/mcp.json
+**/node_modules
+**/target
+app/dist
+app/mobile/gen
+app/desktop/binaries
+**/.env*

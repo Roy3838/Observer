@@ -1,0 +1,6 @@
+{
+  "mcpServers": {
+    "observer": { "command": "observe", "args": ["mcp"] },
+    "chrome": { "command": "chrome-devtools-mcp", "args": ["--browserUrl", "http://127.0.0.1:9222"] }
+  }
+}

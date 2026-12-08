@@ -1,0 +1,14 @@
+services:
+  box:
+    build:
+      context: ..
+      dockerfile: cloud/Dockerfile
+    ports:
+      - "127.0.0.1:6080:6080"
+    shm_size: 1gb
+    volumes:
+      - home:/home/observer
+    restart: unless-stopped
+
+volumes:
+  home:
