@@ -31,6 +31,14 @@ Observer is an agent that deploys micro-agents that monitor your screen, camera 
 
 Then describe what you want Observer to watch, or build an agent yourself from the **Micro Agents** tab.
 
+## MCP Mode
+
+Let Claude Code, OpenClaw, Hermes, (or any MCP client) build and run your agents. Copy the connect command from **Settings → MCP** in the desktop app and paste it in a terminal:
+
+```
+claude mcp add --transport http observer http://127.0.0.1:3838/mcp --header "Authorization: Bearer <token>"
+```
+
 ## How it works
 
 Each micro-agent runs in a loop: **Sensors → Model → Code**.
