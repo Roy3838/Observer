@@ -25,20 +25,23 @@ function checkType(value: any, type: string | undefined): boolean {
 }
 
 /**
- * Parse + validate a raw JSON arguments string against a tool's parameter schema.
+ * Validate a tool call's arguments against the tool's parameter schema: a raw JSON string (as
+ * a model returns it) or an already-parsed value (as an MCP client sends it). Absent → {}.
  */
-export function validateArgs(tool: ToolDefinition, rawArgs: string): ValidationResult {
-  let parsed: any;
-  try {
-    parsed = rawArgs && rawArgs.trim() ? JSON.parse(rawArgs) : {};
-  } catch (e) {
-    // Some models (e.g. Gemini flash) emit concatenated empty objects like "{}{}{}" for
-    // no-parameter tools. If the tool has no required params, fall back to {} silently.
-    const required = tool.parameters.required || [];
-    if (required.length === 0) {
-      parsed = {};
-    } else {
-      return { ok: false, error: `Invalid JSON arguments: ${(e as Error).message}` };
+export function validateArgs(tool: ToolDefinition, rawArgs: unknown): ValidationResult {
+  let parsed: any = rawArgs ?? {};
+  if (typeof rawArgs === 'string') {
+    try {
+      parsed = rawArgs.trim() ? JSON.parse(rawArgs) : {};
+    } catch (e) {
+      // Some models (e.g. Gemini flash) emit concatenated empty objects like "{}{}{}" for
+      // no-parameter tools. If the tool has no required params, fall back to {} silently.
+      const required = tool.parameters.required || [];
+      if (required.length === 0) {
+        parsed = {};
+      } else {
+        return { ok: false, error: `Invalid JSON arguments: ${(e as Error).message}` };
+      }
     }
   }
 

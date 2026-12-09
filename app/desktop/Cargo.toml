@@ -31,7 +31,9 @@ tauri-plugin-os = "2.3"
 # Web server Dependencies (desktop-only but listed here for compatibility)
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tokio-stream = { version = "0.1.17", features = ["sync"] }
-axum = { version = "0.7", features = ["json", "ws"] }
+axum = { version = "0.7", features = ["json"] }
+# MCP server for outside clients (src/mcp_server.rs)
+rmcp = { version = "3.12", default-features = false, features = ["server", "transport-streamable-http-server"] }
 tower-http = { version = "0.5.0", features = ["fs", "cors"] }
 futures = "0.3"
 reqwest = { version = "0.12", features = ["json", "stream"] }

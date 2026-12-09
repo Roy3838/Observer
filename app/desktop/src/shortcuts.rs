@@ -9,6 +9,9 @@ use tauri::{AppHandle, Emitter, Manager, State};
 pub struct AppConfig {
     pub shortcuts: UnifiedShortcutConfig,
     pub ollama_url: Option<String>,
+    /// Whether outside MCP clients can drive Observer (mcp_server.rs). Off unless turned on.
+    #[serde(default)]
+    pub mcp_enabled: bool,
 }
 
 impl Default for AppConfig {
@@ -16,6 +19,7 @@ impl Default for AppConfig {
         Self {
             shortcuts: UnifiedShortcutConfig::default(),
             ollama_url: Some("http://localhost:11434".to_string()),
+            mcp_enabled: false,
         }
     }
 }
@@ -117,12 +121,10 @@ pub async fn set_shortcut_config(
 ) -> Result<(), String> {
     log::info!("Setting unified shortcut config");
 
-    // Preserve ollama_url from current config
-    let ollama_url = shortcut_state.config.lock().unwrap().ollama_url.clone();
-
+    // Keep every other setting
     let new_app_config = AppConfig {
         shortcuts: config,
-        ollama_url,
+        ..shortcut_state.config.lock().unwrap().clone()
     };
 
     // Save to disk
@@ -165,6 +167,7 @@ pub fn load_config_from_disk(app_handle: &AppHandle) -> AppConfig {
                                         let new_config = AppConfig {
                                             shortcuts: old_config,
                                             ollama_url: None,
+                                            mcp_enabled: false,
                                         };
                                         // Save the migrated config in new format
                                         if let Err(e) = save_config_to_disk(app_handle, &new_config)
@@ -245,6 +248,15 @@ pub fn save_ollama_url(
     // Update in-memory state
     *shortcut_state.config.lock().unwrap() = app_config;
 
+    Ok(())
+}
+
+pub fn save_mcp_enabled(app_handle: &AppHandle, enabled: bool) -> Result<(), String> {
+    let shortcut_state = app_handle.state::<UnifiedShortcutState>();
+    let mut app_config = shortcut_state.config.lock().unwrap().clone();
+    app_config.mcp_enabled = enabled;
+    save_config_to_disk(app_handle, &app_config)?;
+    *shortcut_state.config.lock().unwrap() = app_config;
     Ok(())
 }
 

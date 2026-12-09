@@ -23,6 +23,7 @@ import WhitelistInline from '@components/whitelist/WhitelistInline';
 import { SensorSettings } from '@utils/settings';
 import { normalizeWhitelistCode } from '@utils/whitelistCode';
 import { isTauri } from '@utils/platform';
+import { setMcpOn } from '../../mcp/mcpSwitch';
 import { GemmaModelManager } from '@utils/localLlm/GemmaModelManager';
 import { llamaCppFiles, type LocalModelChoice } from '@/mcp/localModel';
 import { NativeLlmManager } from '@utils/localLlm/NativeLlmManager';
@@ -450,6 +451,7 @@ const MCP: React.FC<MCPProps> = ({
     send,
     modelName,
     setModelName,
+    mcpOn,
   } = useMCPContext();
 
   const [liveStreams, setLiveStreams] = useState<StreamState>(StreamManager.getCurrentState());
@@ -767,12 +769,13 @@ const MCP: React.FC<MCPProps> = ({
 
   // Not gated on isRunning: typing/sending is always available — a send interrupts whatever
   // tool/model call is in flight instead of waiting for it.
-  const isInputDisabled = isUsingObServer && !isAuthenticated;
+  const isInputDisabled = mcpOn || (isUsingObServer && !isAuthenticated);
   const isTextEmpty = !userInput.trim() && previewImages.length === 0;
   const isSendDisabled = isInputDisabled || isTextEmpty;
-  const showSuggestions = !hideSuggestions && messages.length === 0 && !isRunning;
+  const showSuggestions = !hideSuggestions && messages.length === 0 && !isRunning && !mcpOn;
 
   const getPlaceholder = () => {
+    if (mcpOn) return 'An MCP client is driving Observer';
     if (isUsingObServer && !isAuthenticated) return 'Enable Ob-Server and log in to use Observer';
     return 'Describe what you want monitored…';
   };
@@ -856,6 +859,18 @@ const MCP: React.FC<MCPProps> = ({
 
       {/* Input Area */}
       <div className={boxed ? 'p-2 border-t border-purple-200 bg-white/80 backdrop-blur-sm rounded-b-lg' : 'p-3 md:p-4'}>
+        {mcpOn && (
+          <div className="flex items-center gap-2 px-3 py-2 mb-2 rounded-lg bg-blue-50 border border-blue-200 text-xs md:text-sm text-blue-800">
+            <span className="flex-1">An MCP client (like Claude Code) is using Observer, so this chat is paused. Agents' messages still show up here.</span>
+            <button
+              type="button"
+              onClick={() => setMcpOn(false)}
+              className="flex-shrink-0 px-2.5 py-1 rounded-md bg-white border border-blue-300 text-blue-700 hover:bg-blue-100 transition-colors"
+            >
+              Turn off MCP
+            </button>
+          </div>
+        )}
         {customModels.length > 0 && (
           <div className="flex items-center gap-1.5 px-1 pb-1.5">
             <Cpu className="h-3.5 w-3.5 text-purple-400 flex-shrink-0" />

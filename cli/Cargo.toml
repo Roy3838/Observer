@@ -16,8 +16,8 @@ toml = "0.8"
 dirs = "5"
 chrono = "0.4"
 dialoguer = "0.11"
-tokio-tungstenite = "0.24"
-futures-util = "0.3"
+# `observe mcp` (src/mcp.rs)
+rmcp = { version = "3.12", default-features = false, features = ["client", "server", "transport-io", "transport-streamable-http-client-reqwest"] }
 
 [[bin]]
 name = "observe"

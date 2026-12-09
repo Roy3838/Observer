@@ -23,6 +23,10 @@ import { parseAgentPrompt } from './agentWake';
 import { TOOL_IMAGES_TEXT } from './runner';
 import type { WireMessage } from './types';
 import type { UseMCPReturn } from './useMCP';
+import { isMcpOn } from './mcpSwitch';
+
+/** The reply to a phone message while the MCP switch locks the chat. */
+const MCP_ON_TEXT = 'Observer is being driven by an MCP client (like Claude Code) right now, so this chat is paused. Turn off MCP in Observer to chat here again.';
 
 /** What the settings card renders. `status` is the server's view; the rest is this tab's. */
 export interface RemoteControlState {
@@ -195,6 +199,18 @@ export function useRemoteControl(
     if (draining.current || queue.current.length === 0) return;
     const message = queue.current.shift()!;
     draining.current = true;
+
+    // MCP is on: an outside client drives Observer and the chat is locked, so say so.
+    if (isMcpOn()) {
+      const to: RemoteSessions = { [message.channel]: message.code };
+      sendToPhone(to, { turnId: `mcp-on-${Date.now()}`, text: MCP_ON_TEXT, done: true }, () => getTokenRef.current())
+        .catch(error => Logger.error('MCP', `Remote reply failed: ${error instanceof Error ? error.message : String(error)}`))
+        .finally(() => {
+          draining.current = false;
+          setWake(n => n + 1);
+        });
+      return;
+    }
 
     // The answer reaches the phone through the mirror below, like every other turn.
     mcp.send(remotePrompt(message))

@@ -3,7 +3,7 @@
 // React glue between the pure runner and the MCP UI. Holds the wire, the per-tool-call
 // status map, and the deferred-promise registry for the `ask_user_info` modal.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { TokenProvider } from '@utils/main_loop';
 import { ModelManager, UnauthorizedError } from '@utils/ModelManager';
 import { Logger } from '@utils/logging';
@@ -11,7 +11,8 @@ import { StreamManager } from '@utils/streamManager';
 import { imageDataUrl } from '@utils/imageDataUrl';
 import { releaseCaptureHolds, TURN_HOLDER } from './capture';
 import type { WireMessage, ToolCallStatus, UserInfoRequest, UserInfoResponse } from './types';
-import { getTool, getToolSpecs } from './registry';
+import { callTool, onToolDone, toolSpecs } from './core';
+import { isMcpOn, subscribeMcpSwitch } from './mcpSwitch';
 import getMcpSystemPrompt from './systemPrompt';
 import { runConversation, sealDanglingToolCalls } from './runner';
 import {
@@ -81,11 +82,10 @@ export function useMCP(options: UseMCPOptions) {
   // Consumers subscribe to agent-mutation events (create/edit/start/stop) so each screen
   // can react in its own way (refresh the dashboard, close the modal, start a tutorial, …)
   // without the shared hook baking in one caller's callback.
-  const mutationListeners = useRef<Set<MutationListener>>(new Set());
-  const subscribeMutation = useCallback((listener: MutationListener) => {
-    mutationListeners.current.add(listener);
-    return () => { mutationListeners.current.delete(listener); };
-  }, []);
+  // Any caller's mutations count: an agent Claude Code creates must refresh the dashboard too.
+  const subscribeMutation = useCallback((listener: MutationListener) => onToolDone((name, args) => {
+    if (MUTATING_TOOLS.has(name)) listener(name, args);
+  }), []);
 
   const turnListeners = useRef<Set<TurnListener>>(new Set());
   const subscribeTurn = useCallback((listener: TurnListener) => {
@@ -180,6 +180,11 @@ export function useMCP(options: UseMCPOptions) {
    *  it interrupts that run — via the same abort path `stop()` uses — and waits for it to
    *  actually unwind before starting. */
   const send = useCallback(async (userText: string, images?: string[]): Promise<string | undefined> => {
+    // The MCP switch is on: an outside client drives Observer, so the chat doesn't run.
+    if (isMcpOn()) {
+      Logger.info(LOG_SOURCE, 'Message not sent: MCP is on, the chat is locked');
+      return undefined;
+    }
     if (inFlightRef.current) {
       interrupt();
       await inFlightRef.current.catch(() => {});
@@ -223,7 +228,7 @@ export function useMCP(options: UseMCPOptions) {
         const modelCall = ModelManager.getInstance().sendToolMessages(
           modelName,
           wire,
-          getToolSpecs(),
+          toolSpecs('chat'),
           token,
           true,
           onTextDelta,
@@ -246,8 +251,7 @@ export function useMCP(options: UseMCPOptions) {
       try {
         await runConversation(wireRef.current, {
           send: sendToModel,
-          getTool,
-          context: { getToken, signal, requestUserInfo },
+          callTool: (name, args) => callTool(name, args, { surface: 'chat', getToken, signal, requestUserInfo }),
           signal,
           onWireUpdate: syncMessages,
           onMessage: message => emitTurn({ turnId, kind: 'message', message }),
@@ -263,9 +267,6 @@ export function useMCP(options: UseMCPOptions) {
               Logger.info(LOG_SOURCE, `Tool completed: ${toolName}`, { toolCallId: id });
             } else if (status === 'error') {
               Logger.error(LOG_SOURCE, `Tool failed: ${toolName}`, { toolCallId: id });
-            }
-            if (status === 'done' && meta && MUTATING_TOOLS.has(meta.name)) {
-              mutationListeners.current.forEach(l => l(meta.name, meta.args));
             }
           },
         });
@@ -313,6 +314,18 @@ export function useMCP(options: UseMCPOptions) {
   const stop = useCallback(() => {
     interrupt();
   }, [interrupt]);
+
+  // The MCP switch locks the chat (see send). Turning it on stops a run that's in flight.
+  const mcpOn = useSyncExternalStore(subscribeMcpSwitch, isMcpOn);
+  useEffect(() => {
+    if (mcpOn) interrupt();
+  }, [mcpOn, interrupt]);
+
+  /** Add a message to the conversation without running a turn (an agent's mcp() while MCP is on). */
+  const append = useCallback((text: string) => {
+    wireRef.current.push({ role: 'user', content: text });
+    syncMessages();
+  }, [syncMessages]);
 
   // Persist once a run settles (not on every streamed wire update).
   useEffect(() => {
@@ -371,6 +384,8 @@ export function useMCP(options: UseMCPOptions) {
     clear: newConversation,
     stop,
     send,
+    append,
+    mcpOn,
   };
 }
 

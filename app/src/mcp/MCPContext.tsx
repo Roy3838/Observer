@@ -17,7 +17,9 @@ import { useAgentWake } from './agentWake';
 import UserInfoModal from '@components/AICreator/UserInfoModal';
 import PipDebugPanel from '@components/debug/PipDebugPanel';
 import { isDesktop, isMobile } from '@utils/platform';
-import { invoke } from '@tauri-apps/api/core';
+import { watchMcpSwitch } from './mcpSwitch';
+import { startMcpHost } from './host';
+import { startExternalInbox } from './externalInbox';
 
 const DEFAULT_MODEL = 'gemini-2.5-flash-lite-free';
 
@@ -60,13 +62,13 @@ export const MCPProvider: React.FC<MCPProviderProps> = ({ getToken, isUsingObSer
       getToken: () => latestRef.current.getToken,
     }));
   }, []);
-  // Outside MCP clients (`observe mcp`) reach these same tools through the local relay, only
-  // when the desktop app was launched in MCP mode. See bridge.ts.
+  // Outside MCP clients (Claude Code, `observe mcp`) reach these same tools through the
+  // desktop app's MCP server while the MCP switch is on. See host.ts and mcpSwitch.ts.
   useEffect(() => {
     if (!isDesktop()) return;
-    invoke<boolean>('mcp_enabled').then(enabled => {
-      if (enabled) import('./bridge').then(m => m.startMcpBridge(() => latestRef.current));
-    }).catch(() => {});
+    watchMcpSwitch();
+    startExternalInbox();
+    startMcpHost(() => latestRef.current);
   }, []);
   return (
     <MCPContext.Provider value={{ ...mcp, modelName, setModelName, remote }}>

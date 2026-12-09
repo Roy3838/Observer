@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Palette, TestTube2, Loader2, FileDown, CheckCircle2, Database, Trash2, Cloud, Server, Cpu, Mic, Monitor, Play, Square, Volume2, Keyboard, Check, AlertTriangle, Eye, EyeOff, Layers, Move, Maximize2, Zap, ChevronDown, ChevronRight, ScanText, AudioLines, SlidersHorizontal, Sparkles, User, Settings2, ArrowLeft } from 'lucide-react';
+import { Palette, TestTube2, Loader2, FileDown, CheckCircle2, Database, Trash2, Cloud, Server, Cpu, Mic, Monitor, Play, Square, Volume2, Keyboard, Check, Copy, AlertTriangle, Eye, EyeOff, Layers, Move, Maximize2, Zap, ChevronDown, ChevronRight, ScanText, AudioLines, SlidersHorizontal, Sparkles, User, Settings2, ArrowLeft } from 'lucide-react';
 import { SensorSettings } from '../utils/settings';
 import { StreamManager } from '../utils/streamManager';
 import { isDesktop } from '../utils/platform';
@@ -18,6 +18,10 @@ import ChangeDetectionSettings from './ChangeDetectionSettings';
 import { ObServerTab } from './ObServerTab';
 import UserInfoCard from './settings/UserInfoCard';
 import Switch from './settings/Switch';
+import { setMcpOn } from '../mcp/mcpSwitch';
+import { Logger } from '@utils/logging';
+import { invoke } from '@tauri-apps/api/core';
+import { useMCPContext } from '../mcp/MCPContext';
 
 interface SettingsTabProps {
   isDarkMode?: boolean;
@@ -128,6 +132,25 @@ const inputClass = "block w-full px-3 py-2 text-sm border border-gray-300 dark:b
 const labelClass = "block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5";
 
 const SettingsTab: React.FC<SettingsTabProps> = ({ isDarkMode = false, onToggleDarkMode, onOpenAccount, initialView = 'main' }) => {
+  const { mcpOn } = useMCPContext();
+  const [mcpCommandCopied, setMcpCommandCopied] = useState(false);
+  const [mcpCommand, setMcpCommand] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isDesktop()) return;
+    invoke<string>('get_mcp_connect_command')
+      .then(setMcpCommand)
+      .catch(error => Logger.error('MCP', `Couldn't load the connect command: ${error instanceof Error ? error.message : String(error)}`));
+  }, []);
+  const copyMcpCommand = async () => {
+    if (!mcpCommand) return;
+    try {
+      await navigator.clipboard.writeText(mcpCommand);
+      setMcpCommandCopied(true);
+      setTimeout(() => setMcpCommandCopied(false), 2000);
+    } catch (error) {
+      Logger.error('MCP', `Couldn't copy the connect command: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
 
   const [view, setView] = useState<SettingsView>(initialView);
   useEffect(() => { setView(initialView); }, [initialView]);
@@ -664,6 +687,34 @@ const SettingsTab: React.FC<SettingsTabProps> = ({ isDarkMode = false, onToggleD
 
         <UserInfoCard />
 
+        {isDesktop() && (
+          <Section
+            title="MCP"
+            description="Let Claude Code and other MCP clients drive Observer. A client connecting turns this on, and the Observer chat pauses while it is on."
+            icon={<Server className="h-4 w-4" />}
+            badge={<Switch checked={mcpOn} onChange={() => setMcpOn(!mcpOn)} label="Toggle MCP" />}
+          >
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <p className="text-sm text-gray-600 dark:text-gray-400">
+                {mcpOn ? 'MCP is on: an MCP client can drive Observer.' : 'MCP is off.'}
+              </p>
+              <div className="flex items-center gap-2 min-w-0 flex-1 basis-72 rounded-lg bg-gray-900 px-3 py-2 font-mono text-xs text-gray-100">
+                <span className="text-gray-500 select-none">$</span>
+                <code className="flex-1 min-w-0 truncate select-all" title={mcpCommand ?? undefined}>{mcpCommand ?? '…'}</code>
+                <button
+                  onClick={copyMcpCommand}
+                  disabled={!mcpCommand}
+                  title={mcpCommandCopied ? 'Copied' : 'Copy command'}
+                  aria-label="Copy Claude Code connect command"
+                  className="p-1 rounded text-gray-400 hover:text-white hover:bg-gray-700 disabled:opacity-40 flex-shrink-0"
+                >
+                  {mcpCommandCopied ? <Check className="h-3.5 w-3.5 text-green-500" /> : <Copy className="h-3.5 w-3.5" />}
+                </button>
+              </div>
+            </div>
+          </Section>
+        )}
+
         <div className="rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 divide-y divide-gray-100 dark:divide-gray-800 overflow-hidden">
           <div className="flex items-center gap-4 px-5 py-4">
             <span className="flex items-center justify-center h-9 w-9 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 flex-shrink-0">
@@ -681,7 +732,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({ isDarkMode = false, onToggleD
           {onOpenAccount && (
             <NavRow icon={<User className="h-4 w-4" />} title="Account" description="Profile and sign-in" onClick={onOpenAccount} />
           )}
-          <NavRow icon={<Settings2 className="h-4 w-4" />} title="App Settings" description="Change detection, OCR, speech, shortcuts" onClick={() => setView('appSettings')} />
+          <NavRow icon={<Settings2 className="h-4 w-4" />} title="Other settings" description="Change detection, OCR, speech, shortcuts" onClick={() => setView('appSettings')} />
         </div>
       </div>
     );
@@ -689,7 +740,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({ isDarkMode = false, onToggleD
 
   return (
     <div className="max-w-3xl mx-auto space-y-6 pb-16">
-      <BackHeader title="App Settings" onBack={() => setView('main')} />
+      <BackHeader title="Other settings" onBack={() => setView('main')} />
 
       {/* --- Desktop Only Settings --- */}
       {isDesktop() && (

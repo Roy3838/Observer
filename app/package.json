@@ -37,7 +37,6 @@
     "@lexical/react": "^0.25.0",
     "@lexical/rich-text": "^0.25.0",
     "@lexical/selection": "^0.25.0",
-    "@modelcontextprotocol/sdk": "^1.32.2",
     "@tauri-apps/api": "^2.6.0",
     "@tauri-apps/plugin-deep-link": "^2.4.6",
     "@tauri-apps/plugin-dialog": "^2.3.1",

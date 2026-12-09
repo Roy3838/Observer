@@ -69,7 +69,7 @@ const PersistentSidebar: React.FC<PersistentSidebarProps> = ({
   const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
   const {
     conversations, activeConversationId, isRunning,
-    newConversation, loadConversation, deleteConversation,
+    newConversation, loadConversation, deleteConversation, mcpOn,
   } = useMCPContext();
 
   // Track Transformers.js model loading state
@@ -228,11 +228,11 @@ const PersistentSidebar: React.FC<PersistentSidebarProps> = ({
                         </div>
                         {open && (
                           <ul className="mt-1 ml-5 pl-3 border-l border-gray-700 space-y-0.5">
-                            <li>
+                            <li className="flex items-center gap-1">
                               <button
                                 onClick={() => { newConversation(); handleTabClick('observerChat'); }}
-                                disabled={isRunning}
-                                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-gray-400 hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                                disabled={isRunning || mcpOn}
+                                className="flex-1 min-w-0 flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-gray-400 hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                               >
                                 <Plus className="w-4 h-4 flex-shrink-0" />
                                 <span className="whitespace-nowrap">New chat</span>

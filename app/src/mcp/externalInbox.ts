@@ -1,8 +1,8 @@
 // src/mcp/externalInbox.ts
 //
 // What outside MCP clients wait on (wait_for_agents, externalTools.ts): agents' mcp() messages
-// and agents stopping, in one numbered log. Started by bridge.ts, so only in MCP mode, where an
-// agent's mcp() comes here instead of the in-app chat (agentWake.ts).
+// and agents stopping, in one numbered log. Started by MCPProvider on desktop; an agent's mcp()
+// comes here while the MCP switch is on (agentWake.ts).
 //
 // Clients read the log with a cursor, "everything after this one", and nothing is ever taken
 // out of it for a client: a wait the client cut short loses nothing, several sessions each keep
@@ -40,7 +40,7 @@ function push(kind: AgentEventKind, agentId: string, text: string): void {
   for (const wake of [...waiters]) wake();
 }
 
-/** Route agents' mcp() here and record agents stopping. Called once, by the bridge. */
+/** Route agents' mcp() here (while MCP is on) and record agents stopping. Called once. */
 export function startExternalInbox(): void {
   if (started) return;
   started = true;
@@ -97,13 +97,15 @@ export async function waitForAgentEvents(cursor: unknown, timeoutMs: number, sig
   }
 
   const found = pending();
+  // Same instant as `found`: an event pushed during the await below stays after the cursor.
+  const nextCursor = `${RUN}:${nextId - 1}`;
   const agents = await listAgents();
   const names = new Map(agents.map(a => [a.id, a.name]));
   const mentioned = new Set(found.map(e => e.agent_id));
 
   return {
     events: found.map(e => ({ ...e, agent_name: names.get(e.agent_id) ?? e.agent_id })),
-    cursor: `${RUN}:${nextId - 1}`,
+    cursor: nextCursor,
     timed_out: timedOut,
     // Health at a glance: every running agent, and any agent an event is about.
     agents: agents

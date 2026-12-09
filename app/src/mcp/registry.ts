@@ -2,10 +2,10 @@
 //
 // The v1 Observer MCP tool set. Each tool is a JSON-Schema parameter spec plus a pure
 // executor over existing app utilities. Executors are React-free and only touch the
-// data layer (agent_database, IterationStore, main_loop, ModelManager, local model managers),
-// so the same registry can later be served from a real MCP server with the transport swapped.
+// data layer (agent_database, IterationStore, main_loop, ModelManager, local model managers).
+// core.ts serves them to both the in-app chat and outside MCP clients.
 
-import type { ToolDefinition, ToolResult, WireToolSpec, NotifyMethod, UserInfoRequestKind } from './types';
+import type { ToolDefinition, ToolResult, NotifyMethod, UserInfoRequestKind } from './types';
 import { captureScreen, captureCamera, listCameras, grabTauriFrame, waitForTauriFrame, releaseCaptureHolds, letGoOfScreen } from './capture';
 import { isStatusPipActive, isStatusPipSupported, prepareStatusPip } from '@utils/statusPip';
 import { StreamManager } from '@utils/streamManager';
@@ -40,6 +40,7 @@ import { normalizeWhitelistCode } from '@utils/whitelistCode';
 import { fetchStatus, turnOffMirror, type RemoteChannel } from './remote';
 import { CLASSIFICATION_PARAM, parseClassification } from './ontology/schema';
 import { checkAgent, formatRejection, formatWarnings } from './ontology/check';
+import { expectStop } from './externalInbox';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -644,6 +645,7 @@ export const TOOLS: ToolDefinition[] = [
       },
       required: ['kind'],
     },
+    surfaces: ['chat'],
     multimodal: true,
     execute: async (args, ctx): Promise<ToolResult> => {
       let kind = args.kind as UserInfoRequestKind;
@@ -826,7 +828,10 @@ export const TOOLS: ToolDefinition[] = [
       required: ['id'],
     },
     multimodal: false,
-    execute: async (args): Promise<ToolResult> => {
+    execute: async (args, ctx): Promise<ToolResult> => {
+      // An outside client waiting on wait_for_agents isn't woken by a stop it made itself. Only
+      // a running agent logs a stop; marking any other would hide its next real one.
+      if (ctx.surface === 'external' && isAgentLoopRunning(args.id)) expectStop(args.id);
       await stopAgentLoop(args.id);
       // A capture_screen / capture_camera while it ran subscribed the MCP; don't outlive the agent.
       const agent = await getAgent(args.id);
@@ -1055,24 +1060,9 @@ export const TOOLS: ToolDefinition[] = [
 /** Desktop-only screen tools — on all other surfaces the OS/browser picker inside capture_screen does the choosing. */
 const DESKTOP_ONLY_TOOLS = new Set(['list_screen_targets', 'see_screen_target', 'select_screen_target']);
 
-function getPlatformTools(): ToolDefinition[] {
+/** Every tool this platform supports, before core.ts picks a surface's. */
+export function getPlatformTools(): ToolDefinition[] {
   if (isDesktop()) return TOOLS;
   // Web, mobile app, mobile web — sub-agentic: browser picker flow.
   return TOOLS.filter(t => !DESKTOP_ONLY_TOOLS.has(t.name));
-}
-
-export function getTool(name: string): ToolDefinition | undefined {
-  return getPlatformTools().find(t => t.name === name);
-}
-
-/** Build the OpenAI `tools` request payload for the current platform. */
-export function getToolSpecs(): WireToolSpec[] {
-  return getPlatformTools().map(t => ({
-    type: 'function' as const,
-    function: {
-      name: t.name,
-      description: t.description,
-      parameters: t.parameters,
-    },
-  }));
 }

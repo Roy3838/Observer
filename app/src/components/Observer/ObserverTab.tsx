@@ -51,6 +51,7 @@ interface ObserverTabProps {
   onToggleAgent: (agentId: string, isCurrentlyRunning: boolean) => void;
   onOpenMicroAgents?: () => void;
   onShowTutorial?: () => void;
+  onOpenSettings?: () => void;
 }
 
 const ObserverTab: React.FC<ObserverTabProps> = ({
@@ -67,6 +68,7 @@ const ObserverTab: React.FC<ObserverTabProps> = ({
   onToggleAgent,
   onOpenMicroAgents,
   onShowTutorial,
+  onOpenSettings,
 }) => {
   const { messages, isRunning } = useMCPContext();
   const isEmpty = messages.length === 0 && !isRunning;
@@ -78,7 +80,7 @@ const ObserverTab: React.FC<ObserverTabProps> = ({
         {isMobile() && <StatusPipBridge agents={agents} runningAgents={runningAgents} startingAgents={startingAgents} />}
         <TutorialDemoBanner />
         {isEmpty ? (
-          <ObserverHero onShowTutorial={onShowTutorial} />
+          <ObserverHero onShowTutorial={onShowTutorial} onOpenSettings={onOpenSettings} />
         ) : (
           <div className="flex-1 min-h-0">
             <MCP

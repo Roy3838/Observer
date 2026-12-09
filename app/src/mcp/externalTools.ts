@@ -1,6 +1,6 @@
 // src/mcp/externalTools.ts
 //
-// Tools that work differently for outside MCP clients (Claude Code, through bridge.ts).
+// Tools only outside MCP clients (Claude Code) get. core.ts adds them to the registry's.
 //
 // In the app, ask_user_info opens a modal and blocks until the user answers. An outside client
 // has no modal: it has a terminal with a person reading it. So this ask_user_info never blocks
@@ -8,15 +8,14 @@
 // user (a code, a link, a QR to print), and the client calls it again to move on.
 //
 // Outside clients also get wait_for_agents, their way to hear from agents (externalInbox.ts):
-// the in-app chat is woken by mcp() instead. All of this is swapped in only by getExternalTool /
-// getExternalToolSpecs: the in-app registry is untouched.
+// the in-app chat is woken by mcp() instead.
 
 import QRCode from 'qrcode';
-import type { NotifyMethod, ToolDefinition, ToolResult, WireToolSpec } from './types';
-import { getTool, getToolSpecs, METHOD_USAGE, NOTIFY_METHODS } from './registry';
+import type { NotifyMethod, ToolDefinition, ToolResult } from './types';
+import { METHOD_USAGE, NOTIFY_METHODS } from './registry';
 import { fetchStatus, notifyRemoteLinked } from './remote';
 import { LOCAL_MODEL_CHOICES } from './localModel';
-import { expectStop, waitForAgentEvents } from './externalInbox';
+import { waitForAgentEvents } from './externalInbox';
 import {
   OBSERVER_SMS,
   OBSERVER_WHATSAPP,
@@ -28,7 +27,6 @@ import {
 import { CONTACT_LABEL, TELEGRAM_BOT, contactError, contactValid, normalizeContact, telegramCodeLink } from '@utils/contactInfo';
 import { sendTestNotification } from '@utils/handlers/utils';
 import { SensorSettings } from '@utils/settings';
-import { isAgentLoopRunning } from '@utils/main_loop';
 
 type GetToken = () => Promise<string | undefined>;
 const noToken: GetToken = async () => undefined;
@@ -209,6 +207,7 @@ const askUserInfo: ToolDefinition = {
     required: ['kind'],
   },
   multimodal: false,
+  surfaces: ['external'],
   execute: async (args, ctx): Promise<ToolResult> => {
     const getToken = ctx.getToken ?? noToken;
     const userEmail = ctx.userEmail ?? (() => undefined);
@@ -253,45 +252,12 @@ const waitForAgents: ToolDefinition = {
     },
   },
   multimodal: false,
+  surfaces: ['external'],
   execute: async (args, ctx): Promise<ToolResult> => {
     const seconds = Math.min(Math.max(Number(args.timeout_seconds) || 900, 1), MAX_WAIT_SECONDS);
     return { data: await waitForAgentEvents(args.cursor, seconds * 1000, ctx.signal) };
   },
 };
 
-/** stop_agent, without waking the client's own wait_for_agents with a stop it made itself. */
-function quietStopAgent(): ToolDefinition | undefined {
-  const tool = getTool('stop_agent');
-  return tool && {
-    ...tool,
-    execute: (args, ctx) => {
-      // Only a running agent logs a stop; marking any other would hide its next real one.
-      if (typeof args.id === 'string' && isAgentLoopRunning(args.id)) expectStop(args.id);
-      return tool.execute(args, ctx);
-    },
-  };
-}
-
-function externalTools(): ToolDefinition[] {
-  return [askUserInfo, waitForAgents, quietStopAgent()].filter((t): t is ToolDefinition => !!t);
-}
-
-const spec = (t: ToolDefinition): WireToolSpec =>
-  ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } });
-
-/** The tool an outside client calls by `name`: its external version if there is one. */
-export function getExternalTool(name: string): ToolDefinition | undefined {
-  return externalTools().find(t => t.name === name) ?? getTool(name);
-}
-
-/** The platform's tool specs with the external versions swapped in, then the external-only tools. */
-export function getExternalToolSpecs(): WireToolSpec[] {
-  const external = externalTools();
-  const specs = getToolSpecs();
-  const replaced = specs.map(s => {
-    const tool = external.find(t => t.name === s.function.name);
-    return tool ? spec(tool) : s;
-  });
-  const added = external.filter(t => !specs.some(s => s.function.name === t.name)).map(spec);
-  return [...replaced, ...added];
-}
+/** The tools only outside MCP clients get. */
+export const EXTERNAL_TOOLS: ToolDefinition[] = [askUserInfo, waitForAgents];

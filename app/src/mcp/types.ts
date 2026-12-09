@@ -79,6 +79,12 @@ export interface JsonSchema {
 }
 
 /**
+ * Who calls a tool: the in-app chat, or an outside MCP client (Claude Code, through the
+ * desktop app's MCP server). See core.ts.
+ */
+export type Surface = 'chat' | 'external';
+
+/**
  * A tool definition. The `execute` body is the only browser-bound part; everything else
  * (name, description, schema) is pure data that serializes onto the wire.
  */
@@ -88,6 +94,8 @@ export interface ToolDefinition {
   parameters: JsonSchema;
   /** Whether this tool may return images in its ToolResult. */
   multimodal: boolean;
+  /** Who gets this tool. Omitted: every surface. Two tools may share a name on different surfaces. */
+  surfaces?: Surface[];
   execute: (args: any, ctx: ToolContext) => Promise<ToolResult>;
 }
 
@@ -153,6 +161,8 @@ export interface UserInfoResponse {
  * starting agents against the Observer API).
  */
 export interface ToolContext {
+  /** Who is calling: the in-app chat or an outside MCP client. */
+  surface: Surface;
   getToken?: () => Promise<string | undefined>;
   /** Aborts a long-running/blocking executor (e.g. check_whitelist waiting for the user). */
   signal?: AbortSignal;
@@ -162,7 +172,7 @@ export interface ToolContext {
    * `ask_user_info` degrades to telling the model to ask in chat instead.
    */
   requestUserInfo?: (req: UserInfoRequest) => Promise<UserInfoResponse>;
-  /** The signed-in user's email. Set by the external MCP bridge, for ask_user_info channel='email'. */
+  /** The signed-in user's email. Set for outside MCP clients, for ask_user_info channel='email'. */
   userEmail?: () => string | undefined;
 }
 

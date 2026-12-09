@@ -30,10 +30,12 @@ const DEFAULT_CLOUD_MODEL = 'gemini-2.5-flash-lite-free';
 interface ObserverHeroProps {
   /** Reopens the first-run demo picker (owned by App, which opens it after onboarding). */
   onShowTutorial?: () => void;
+  /** Jumps to Settings (where MCP mode is switched off). */
+  onOpenSettings?: () => void;
 }
 
-const ObserverHero: React.FC<ObserverHeroProps> = ({ onShowTutorial }) => {
-  const { send, isRunning, modelName, setModelName } = useMCPContext();
+const ObserverHero: React.FC<ObserverHeroProps> = ({ onShowTutorial, onOpenSettings }) => {
+  const { send, isRunning, modelName, setModelName, mcpOn } = useMCPContext();
   const { isAuthenticated } = useAuth();
   const [value, setValue] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -181,7 +183,22 @@ const ObserverHero: React.FC<ObserverHeroProps> = ({ onShowTutorial }) => {
           </select>
         </div>
       )}
-      <form onSubmit={handleSubmit} className={`w-full max-w-2xl flex items-center gap-2 relative z-10`}>
+      {mcpOn && (
+        <div className="w-full max-w-2xl flex items-center gap-2 px-1 pb-1.5 relative z-10 text-xs text-gray-500">
+          <Info className="h-3.5 w-3.5 flex-shrink-0" />
+          <span className="flex-1">MCP mode is on, Observer will be driven externally.</span>
+          {onOpenSettings && (
+            <button type="button" onClick={onOpenSettings} className="font-medium text-blue-600 hover:underline flex-shrink-0">
+              Open settings
+            </button>
+          )}
+        </div>
+      )}
+      <form
+        onSubmit={handleSubmit}
+        title={mcpOn ? 'MCP mode is on, Observer will be driven externally. Turn it off in Settings.' : undefined}
+        className={`w-full max-w-2xl flex items-center gap-2 relative z-10 ${mcpOn ? 'opacity-60' : ''}`}
+      >
         <textarea
           ref={textareaRef}
           rows={1}
@@ -190,13 +207,13 @@ const ObserverHero: React.FC<ObserverHeroProps> = ({ onShowTutorial }) => {
           onChange={handleChange}
           onKeyDown={handleKeyDown}
           placeholder="Describe what to monitor…"
-          disabled={isRunning}
+          disabled={isRunning || mcpOn}
           className={`flex-1 min-w-0 p-4 md:p-5 text-left text-sm md:text-lg text-gray-700 bg-white border border-gray-200 rounded-3xl shadow-sm disabled:bg-gray-100 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none leading-snug max-h-56 overflow-y-auto`}
         />
         <button
           type="button"
           onClick={() => (isRecording ? stopMic() : startMic())}
-          disabled={micStarting || (!isRecording && isRunning)}
+          disabled={micStarting || (!isRecording && (isRunning || mcpOn))}
           className={`p-4 md:p-5 rounded-full transition-colors flex items-center flex-shrink-0 ${
             isRecording
               ? 'bg-red-600 text-white hover:bg-red-700 animate-pulse'
@@ -209,7 +226,7 @@ const ObserverHero: React.FC<ObserverHeroProps> = ({ onShowTutorial }) => {
         </button>
         <button
           type="submit"
-          disabled={isRunning || !value.trim()}
+          disabled={isRunning || mcpOn || !value.trim()}
           className="p-4 md:p-5 bg-gray-700 text-white rounded-full hover:bg-gray-800 disabled:bg-gray-300 transition-colors flex items-center flex-shrink-0"
           title="Send"
         >

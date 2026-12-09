@@ -1,14 +1,14 @@
 use std::path::PathBuf;
 
-// Version of the bundled CLI — matches the app release version
-const BUNDLED_VERSION: &str = env!("CARGO_PKG_VERSION");
-
-pub fn try_install_cli() {
+/// Install or update the `observe` CLI bundled with this app. `app_version` is the release
+/// version (tauri.conf.json, what the updater installs): the CLI ships inside every release, so a
+/// new release reinstalls it on its first launch.
+pub fn try_install_cli(app_version: &str) {
     #[cfg(not(debug_assertions))]
     if let Err(e) = record_app_path() {
         log::warn!("Couldn't record the app path for `observe mcp` (non-fatal): {}", e);
     }
-    if let Err(e) = install_cli_inner() {
+    if let Err(e) = install_cli_inner(app_version) {
         log::warn!("observe CLI install skipped (non-fatal): {}", e);
     }
 }
@@ -24,7 +24,7 @@ fn record_app_path() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn install_cli_inner() -> Result<(), Box<dyn std::error::Error>> {
+fn install_cli_inner(app_version: &str) -> Result<(), Box<dyn std::error::Error>> {
     let bundled = bundled_binary_path()?;
 
     if !bundled.exists() {
@@ -39,20 +39,20 @@ fn install_cli_inner() -> Result<(), Box<dyn std::error::Error>> {
     // Check if already up to date
     if dest.exists() {
         if let Ok(installed) = std::fs::read_to_string(&version_file) {
-            if installed.trim() == BUNDLED_VERSION {
-                log::info!("observe CLI is up to date ({})", BUNDLED_VERSION);
+            if installed.trim() == app_version {
+                log::info!("observe CLI is up to date ({})", app_version);
                 return Ok(());
             }
             log::info!(
                 "Updating observe CLI: {} -> {}",
                 installed.trim(),
-                BUNDLED_VERSION
+                app_version
             );
         }
     } else {
         log::info!(
             "Installing observe CLI {} to {:?}",
-            BUNDLED_VERSION,
+            app_version,
             dest
         );
     }
@@ -66,7 +66,7 @@ fn install_cli_inner() -> Result<(), Box<dyn std::error::Error>> {
         std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o755))?;
     }
 
-    std::fs::write(&version_file, BUNDLED_VERSION)?;
+    std::fs::write(&version_file, app_version)?;
 
     #[cfg(target_os = "windows")]
     add_to_windows_path(&install_dir)?;
