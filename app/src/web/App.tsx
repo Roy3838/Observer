@@ -81,6 +81,7 @@ import LocalOnboardingTutorial from '@components/LocalOnboardingTutorial';
 import AgentChip from '@components/AgentChip';
 import LiveStream from '@components/LiveStream';
 import { MCPProvider } from '../mcp/MCPContext';
+import { onToolDone } from '../mcp/core';
 
 datadogRum.init({
   applicationId: 'ed504b99-0755-4aff-b155-06eeb559c705',
@@ -991,6 +992,13 @@ function AppContent() {
       fetchAgents();
     }
   }, [activeTab, fetchAgents]);
+
+  // An agent created/edited/started by an MCP client (or the chat) must reach `agents` even
+  // while the chat view isn't mounted (the empty Observer hero): the chat's own subscription
+  // only exists once it shows, which an external start_agent is what triggers.
+  useEffect(() => onToolDone((name) => {
+    if (['create_agent', 'edit_agent', 'start_agent', 'stop_agent', 'delete_agent'].includes(name)) fetchAgents();
+  }), [fetchAgents]);
 
   // Dark mode persistence
   useEffect(() => {
