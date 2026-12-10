@@ -4,7 +4,7 @@
 [![License](https://img.shields.io/badge/License-AGPLv3-blue.svg?style=flat-square)](LICENSE)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.com/invite/wnBb7ZQDUC)
 
-Observer is an agent that deploys micro-agents that monitor your screen, camera and audio, and take action when something happens. It runs on local models, so your data stays **100% private**.
+Observer is a framework that deploys micro-agents that monitor your screen, camera and audio, and take action when something happens. It runs on local models, so your data stays **100% private**.
 
 <img src="./assets/demo.gif" alt="Observer demo: an agent that calls you when a Steam download finishes" />
 
@@ -21,6 +21,18 @@ Observer is an agent that deploys micro-agents that monitor your screen, camera 
 - When an appointment is available, send me a Whatsapp. 
 - When an item is back in stock, send me a Telegram.
 
+## MCP Mode
+
+Let Claude Code, OpenClaw, Hermes, (or any MCP client) build and run your micro-agents. Copy the connect command from **Settings → MCP** in the desktop app and paste it in a terminal:
+
+```
+claude mcp add --transport http observer http://127.0.0.1:3838/mcp --header "Authorization: Bearer <token>"
+```
+
+It gives your agent the tools to monitor anything without wasting tokens. See [sentinel-bench](https://github.com/microsoft/sentinel_environments/).
+
+- "Keep an eye on the jobs page. If a new role mentions Kubernetes in the requirements, apply to it and let me know."
+
 ## Get started
 
 **Web app (no install):** open [app.observer-ai.com](https://app.observer-ai.com/) and download a model to run it in your browser.
@@ -30,14 +42,6 @@ Observer is an agent that deploys micro-agents that monitor your screen, camera 
 **Bring your own server:** in the app, set `Custom Model Server URL` to any OpenAI-compatible endpoint (Ollama, llama.cpp, vLLM). 
 
 Then describe what you want Observer to watch, or build an agent yourself from the **Micro Agents** tab.
-
-## MCP Mode
-
-Let Claude Code, OpenClaw, Hermes, (or any MCP client) build and run your agents. Copy the connect command from **Settings → MCP** in the desktop app and paste it in a terminal:
-
-```
-claude mcp add --transport http observer http://127.0.0.1:3838/mcp --header "Authorization: Bearer <token>"
-```
 
 ## How it works
 
