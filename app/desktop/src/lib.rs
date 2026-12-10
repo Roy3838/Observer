@@ -1600,6 +1600,7 @@ pub fn run() {
             mcp_server::get_mcp_enabled,
             mcp_server::set_mcp_enabled,
             mcp_server::get_mcp_connect_command,
+            mcp_server::rotate_mcp_token,
             set_ollama_url,
             get_ollama_url,
             check_ollama_servers,

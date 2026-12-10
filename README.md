@@ -23,11 +23,28 @@ Observer is a framework that deploys micro-agents that monitor your screen, came
 
 ## MCP Mode
 
-Let Claude Code, OpenClaw, Hermes, (or any MCP client) build and run your micro-agents. Copy the connect command from **Settings → MCP** in the desktop app and paste it in a terminal:
+Let Claude Code, OpenClaw, Hermes, (or any MCP client) build and run your micro-agents. 
+
+```
+claude mcp add observer -- observe mcp
+```
+
+This lets the harness open Observer when it needs it.
+
+### OR
+
+<details>
+<summary>Connect over HTTP instead</summary>
+
+For clients that want to connect directly. Observer has to be open already:
 
 ```
 claude mcp add --transport http observer http://127.0.0.1:3838/mcp --header "Authorization: Bearer <token>"
 ```
+
+The token is on App Settings -> MCP
+
+</details>
 
 It gives your agent the tools to monitor anything without wasting tokens. See [sentinel-bench](https://github.com/microsoft/sentinel_environments/).
 

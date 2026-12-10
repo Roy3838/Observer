@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Palette, TestTube2, Loader2, FileDown, CheckCircle2, Database, Trash2, Cloud, Server, Cpu, Mic, Monitor, Play, Square, Volume2, Keyboard, Check, Copy, AlertTriangle, Eye, EyeOff, Layers, Move, Maximize2, Zap, ChevronDown, ChevronRight, ScanText, AudioLines, SlidersHorizontal, Sparkles, User, Settings2, ArrowLeft } from 'lucide-react';
+import { Palette, TestTube2, Loader2, FileDown, CheckCircle2, Database, Trash2, Cloud, Server, Cpu, Mic, Monitor, Play, Square, Volume2, Keyboard, Check, Copy, AlertTriangle, Eye, EyeOff, Layers, Move, Maximize2, Zap, ChevronDown, ChevronRight, ScanText, AudioLines, SlidersHorizontal, Sparkles, User, Settings2, ArrowLeft, RefreshCw } from 'lucide-react';
 import { SensorSettings } from '../utils/settings';
 import { StreamManager } from '../utils/streamManager';
 import { isDesktop, isMobile, isTauri } from '../utils/platform';
@@ -131,24 +131,73 @@ const SegmentButton: React.FC<{
 const inputClass = "block w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent disabled:bg-gray-100 dark:disabled:bg-gray-800/50 disabled:cursor-not-allowed";
 const labelClass = "block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5";
 
+/** A terminal command to copy; `onRotate` adds a button that replaces the token inside it. */
+const McpCommand: React.FC<{
+  label?: string;
+  command: string | null;
+  copied: boolean;
+  onCopy: () => void;
+  onRotate?: () => void;
+}> = ({ label, command, copied, onCopy, onRotate }) => (
+  <div>
+    {label && <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{label}</p>}
+    <div className="flex items-center gap-2 min-w-0 rounded-lg bg-gray-900 px-3 py-2 font-mono text-xs text-gray-100">
+      <span className="text-gray-500 select-none">$</span>
+      <code className="flex-1 min-w-0 truncate select-all" title={command ?? undefined}>{command ?? '…'}</code>
+      <button
+        onClick={onCopy}
+        disabled={!command}
+        title={copied ? 'Copied' : 'Copy command'}
+        aria-label="Copy Claude Code connect command"
+        className="p-1 rounded text-gray-400 hover:text-white hover:bg-gray-700 disabled:opacity-40 flex-shrink-0"
+      >
+        {copied ? <Check className="h-3.5 w-3.5 text-green-500" /> : <Copy className="h-3.5 w-3.5" />}
+      </button>
+      {onRotate && (
+        <button
+          onClick={() => {
+            onRotate();
+          }}
+          disabled={!command}
+          title="Rotate token: clients using the old one have to reconnect"
+          aria-label="Rotate MCP token"
+          className="p-1 rounded text-gray-400 hover:text-white hover:bg-gray-700 disabled:opacity-40 flex-shrink-0"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
+  </div>
+);
+
 const SettingsTab: React.FC<SettingsTabProps> = ({ isDarkMode = false, onToggleDarkMode, onOpenAccount, initialView = 'main' }) => {
   const { mcpOn } = useMCPContext();
-  const [mcpCommandCopied, setMcpCommandCopied] = useState(false);
-  const [mcpCommand, setMcpCommand] = useState<string | null>(null);
+  // `launch` (desktop): the harness starts Observer when it needs it. `http`: only while Observer is open.
+  const [mcpCommands, setMcpCommands] = useState<{ launch: string | null; http: string } | null>(null);
+  const [mcpCopied, setMcpCopied] = useState<'launch' | 'http' | null>(null);
+  const loadMcpCommands = () => invoke<{ launch: string | null; http: string }>('get_mcp_connect_command')
+    .then(setMcpCommands)
+    .catch(error => Logger.error('MCP', `Couldn't load the connect command: ${error instanceof Error ? error.message : String(error)}`));
   useEffect(() => {
-    if (!isTauri()) return;
-    invoke<string>('get_mcp_connect_command')
-      .then(setMcpCommand)
-      .catch(error => Logger.error('MCP', `Couldn't load the connect command: ${error instanceof Error ? error.message : String(error)}`));
+    if (isTauri()) loadMcpCommands();
   }, []);
-  const copyMcpCommand = async () => {
-    if (!mcpCommand) return;
+  const copyMcpCommand = async (which: 'launch' | 'http') => {
+    const command = mcpCommands?.[which];
+    if (!command) return;
     try {
-      await navigator.clipboard.writeText(mcpCommand);
-      setMcpCommandCopied(true);
-      setTimeout(() => setMcpCommandCopied(false), 2000);
+      await navigator.clipboard.writeText(command);
+      setMcpCopied(which);
+      setTimeout(() => setMcpCopied(null), 2000);
     } catch (error) {
       Logger.error('MCP', `Couldn't copy the connect command: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+  const rotateMcpToken = async () => {
+    try {
+      await invoke('rotate_mcp_token');
+      await loadMcpCommands();
+    } catch (error) {
+      Logger.error('MCP', `Couldn't rotate the token: ${error instanceof Error ? error.message : String(error)}`);
     }
   };
 
@@ -700,19 +749,23 @@ const SettingsTab: React.FC<SettingsTabProps> = ({ isDarkMode = false, onToggleD
               <p className="text-sm text-gray-600 dark:text-gray-400">
                 {mcpOn ? 'MCP is on: an MCP client can drive Observer.' : 'MCP is off.'}
               </p>
-              <div className="flex items-center gap-2 min-w-0 flex-1 basis-72 rounded-lg bg-gray-900 px-3 py-2 font-mono text-xs text-gray-100">
-                <span className="text-gray-500 select-none">$</span>
-                <code className="flex-1 min-w-0 truncate select-all" title={mcpCommand ?? undefined}>{mcpCommand ?? '…'}</code>
-                <button
-                  onClick={copyMcpCommand}
-                  disabled={!mcpCommand}
-                  title={mcpCommandCopied ? 'Copied' : 'Copy command'}
-                  aria-label="Copy Claude Code connect command"
-                  className="p-1 rounded text-gray-400 hover:text-white hover:bg-gray-700 disabled:opacity-40 flex-shrink-0"
-                >
-                  {mcpCommandCopied ? <Check className="h-3.5 w-3.5 text-green-500" /> : <Copy className="h-3.5 w-3.5" />}
-                </button>
-              </div>
+            </div>
+            <div className="mt-3 space-y-3">
+              {mcpCommands?.launch && (
+                <McpCommand
+                  label="Launches Observer when your agent needs it (recommended)"
+                  command={mcpCommands.launch}
+                  copied={mcpCopied === 'launch'}
+                  onCopy={() => copyMcpCommand('launch')}
+                />
+              )}
+              <McpCommand
+                label={mcpCommands?.launch ? 'Only while Observer is open' : undefined}
+                command={mcpCommands?.http ?? null}
+                copied={mcpCopied === 'http'}
+                onCopy={() => copyMcpCommand('http')}
+                onRotate={rotateMcpToken}
+              />
             </div>
           </Section>
         )}

@@ -123,7 +123,9 @@ pub struct PageLink {
     app: AppHandle,
     /// Observer's version, as the server reports it.
     version: String,
-    token: String,
+    /// What clients send. `rotate_mcp_token` replaces it (and the file) while the server runs.
+    token: Mutex<String>,
+    token_path: Option<PathBuf>,
     save_enabled: fn(&AppHandle, bool) -> Result<(), String>,
     lan: bool,
     enabled: AtomicBool,
@@ -140,7 +142,8 @@ impl PageLink {
         Arc::new(Self {
             version: app.package_info().version.to_string(),
             app,
-            token: load_or_create_token(platform.token_path.as_deref()),
+            token: Mutex::new(load_or_create_token(platform.token_path.as_deref())),
+            token_path: platform.token_path,
             save_enabled: platform.save_enabled,
             lan: platform.lan,
             enabled: AtomicBool::new(enabled),
@@ -320,7 +323,7 @@ async fn gate(State(link): State<Arc<PageLink>>, request: Request, next: Next) -
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
-        .is_some_and(|token| token == link.token);
+        .is_some_and(|token| token == *link.token.lock().unwrap());
     if !authorized {
         return (StatusCode::UNAUTHORIZED, "Missing or wrong Observer MCP token.").into_response();
     }
@@ -342,7 +345,21 @@ fn is_initialize(body: &[u8]) -> bool {
     serde_json::from_slice::<Value>(body).is_ok_and(|message| message["method"] == "initialize")
 }
 
-/// What to paste in a terminal to connect Claude Code over HTTP, token included.
+/// What to paste in a terminal to connect Claude Code to the desktop app, which it launches on
+/// demand. On macOS and Linux it names `observe` by full path: ~/.local/bin (where
+/// install_cli.rs puts it) often isn't on PATH. On Windows the app adds it to PATH.
+fn launch_command() -> String {
+    let observe = match std::env::var("HOME") {
+        Ok(home) if cfg!(unix) => {
+            let path = format!("{}/.local/bin/observe", home);
+            if path.contains(' ') { format!("\"{}\"", path) } else { path }
+        }
+        _ => "observe".to_string(),
+    };
+    format!("claude mcp add observer -- {} mcp", observe)
+}
+
+/// What to paste in a terminal to connect Claude Code over HTTP, token included. Needs Observer open.
 fn connect_command(host: &str, token: &str) -> String {
     format!(
         "claude mcp add --transport http observer http://{}:{}/mcp --header \"Authorization: Bearer {}\"",
@@ -393,9 +410,27 @@ async fn enable_handler(State(link): State<Arc<PageLink>>) -> Json<Value> {
     Json(json!({ "ready": *link.ready.borrow() }))
 }
 
+fn new_token() -> String {
+    format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple())
+}
+
+/// Save the token where `observe mcp` reads it, readable only by the user.
+fn write_token(path: &Path, token: &str) -> std::io::Result<()> {
+    std::fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    use std::io::Write;
+    options.open(path)?.write_all(token.as_bytes())
+}
+
 /// The token clients send, created once: HTTP client configs that hold it keep working.
 fn load_or_create_token(path: Option<&Path>) -> String {
-    let token = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
+    let token = new_token();
     let Some(path) = path else {
         log::error!("MCP: no config directory; the token changes on every launch");
         return token;
@@ -406,19 +441,7 @@ fn load_or_create_token(path: Option<&Path>) -> String {
             return saved.to_string();
         }
     }
-    let dir = path.parent().unwrap_or(Path::new("."));
-    let result = std::fs::create_dir_all(dir).and_then(|_| {
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        use std::io::Write;
-        options.open(path)?.write_all(token.as_bytes())
-    });
-    if let Err(e) = result {
+    if let Err(e) = write_token(path, &token) {
         log::error!("MCP: couldn't write {:?}: {}", path, e);
     }
     token
@@ -454,14 +477,38 @@ pub fn set_mcp_enabled(link: TauriState<'_, Arc<PageLink>>, enabled: bool) {
     link.set_enabled(enabled);
 }
 
-/// Settings' "copy connect command" button. On mobile it names the Wi-Fi address, read each
-/// time Settings opens since it changes from network to network.
+/// What Settings offers to copy. `launch` is desktop only: a phone has no CLI.
+#[derive(Serialize)]
+pub struct ConnectCommands {
+    launch: Option<String>,
+    http: String,
+}
+
+/// Settings' "copy connect command" buttons. On mobile the HTTP one names the Wi-Fi address,
+/// read each time Settings opens since it changes from network to network.
 #[tauri::command]
-pub fn get_mcp_connect_command(link: TauriState<'_, Arc<PageLink>>) -> String {
+pub fn get_mcp_connect_command(link: TauriState<'_, Arc<PageLink>>) -> ConnectCommands {
     let host = match (link.lan, lan_address()) {
         (true, Some(ip)) => ip.to_string(),
         (true, None) => "<this phone's Wi-Fi address>".into(),
         (false, _) => "127.0.0.1".into(),
     };
-    connect_command(&host, &link.token)
+    ConnectCommands {
+        // `observe mcp` (cli/src/mcp.rs) answers while Observer is closed, launches it on
+        // `open_observer`, and reads the token itself.
+        launch: (!link.lan).then(launch_command),
+        http: connect_command(&host, &link.token.lock().unwrap()),
+    }
+}
+
+/// Settings' "rotate" button: a new token, saved and live at once. Clients holding the old one
+/// (HTTP configs, a running `observe mcp`) get 401 until they reconnect with the new one.
+#[tauri::command]
+pub fn rotate_mcp_token(link: TauriState<'_, Arc<PageLink>>) -> Result<(), String> {
+    let token = new_token();
+    if let Some(path) = &link.token_path {
+        write_token(path, &token).map_err(|e| format!("Couldn't save the new token: {}", e))?;
+    }
+    *link.token.lock().unwrap() = token;
+    Ok(())
 }

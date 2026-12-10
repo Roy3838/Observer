@@ -1128,6 +1128,7 @@ pub fn run() {
             mcp_server::get_mcp_enabled,
             mcp_server::set_mcp_enabled,
             mcp_server::get_mcp_connect_command,
+            mcp_server::rotate_mcp_token,
             start_capture_stream_cmd,
             stop_capture_stream_cmd,
             start_audio_stream_cmd,

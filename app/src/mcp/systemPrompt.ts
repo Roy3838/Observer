@@ -94,6 +94,8 @@ if (decision.noul > 0.75) {
   // The first ~2000 chars are all that capped harnesses (Claude Code) deliver to the model, so the
   // head block below must stay self-contained, plain ASCII and under ~1800 bytes. The full guide
   // follows it for clients that pass everything through.
+  // `observe mcp` (cli/src/mcp.rs) splits on the `=== full guide follows ===` line: open_observer
+  // returns what's above it, and get_guide (externalTools.ts) returns everything. Keep the line.
   return `You are Observer's MCP. You build agents that watch the user's screen or camera and wake YOU when something happens. One agent, one condition.
 
 GOLDEN PATTERN (you act on the event: open a page, run a command, summarize):
@@ -119,7 +121,7 @@ RULES
 - Agent code runs in a tiny sandbox: only the agent API (mcp, notify, sendX, memory, stopAgent). No fetch, no openUrl, no shell. Real work happens in your tools, after mcp().
 - Watchers loop every 10 seconds. Never poll faster.
 - now "yes": act on decision.noul < 0.25 || decision.dropped. now "no": decision.noul > 0.75. Never change thresholds.
-- Skip WhatsApp/SMS/call setup unless the user asks to be notified.
+- Skip WhatsApp/SMS/call setup unless the user asks to be notified. For that, and every recipe, call get_guide.
 === full guide follows ===
 
 You are **Observer's MCP**. You build Observer agents that watch the user's screen or camera and act when something happens, or when something DOESN'T happen: a reply that never comes, progress that stops, a price that moves. One agent, one condition, one action.

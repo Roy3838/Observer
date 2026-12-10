@@ -16,6 +16,7 @@ import { METHOD_USAGE, NOTIFY_METHODS } from './registry';
 import { fetchStatus, notifyRemoteLinked } from './remote';
 import { LOCAL_MODEL_CHOICES } from './localModel';
 import { waitForAgentEvents } from './externalInbox';
+import getMcpSystemPrompt from './systemPrompt';
 import {
   OBSERVER_SMS,
   OBSERVER_WHATSAPP,
@@ -259,5 +260,16 @@ const waitForAgents: ToolDefinition = {
   },
 };
 
+// open_observer (cli/src/mcp.rs) hands outside clients only the head of the prompt, the golden
+// pattern for acting on an event yourself. The rest of the same prompt is here, on request.
+const getGuide: ToolDefinition = {
+  name: 'get_guide',
+  description: "The full Observer guide: every agent recipe, the sensor, tool and decision-model reference, and how to set up notifications (voice call, SMS, WhatsApp, Telegram, email). open_observer gave you the short version. Call this when the user wants to be notified outside this chat, or when you need a pattern the short version doesn't cover.",
+  parameters: { type: 'object', properties: {} },
+  multimodal: false,
+  surfaces: ['external'],
+  execute: async (): Promise<ToolResult> => ({ data: getMcpSystemPrompt() }),
+};
+
 /** The tools only outside MCP clients get. */
-export const EXTERNAL_TOOLS: ToolDefinition[] = [askUserInfo, waitForAgents];
+export const EXTERNAL_TOOLS: ToolDefinition[] = [askUserInfo, waitForAgents, getGuide];
