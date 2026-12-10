@@ -3,7 +3,7 @@
 // An agent's live card in the Observer chat: status, countdown, last word and sensor preview.
 // `pinned` folds it to a one-line bar with a video thumbnail; see AgentChatCard.tsx for when.
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Square, Play, Loader2, ArrowUpRight, ChevronDown } from 'lucide-react';
 import type { CompleteAgent } from '@utils/agent_database';
 import { StreamState } from '@utils/streamManager';
@@ -65,9 +65,13 @@ interface AgentLiveCardProps {
   /** Unfolded by the user while pinned. */
   unfolded: boolean;
   onUnfold: (unfolded: boolean) => void;
+  /** On its way to being pinned: px scrolled past the stick line, out of `collapseTotal`
+   *  (preview height, then 12px of header). 0 = full card. */
+  collapse?: number;
+  collapseTotal?: number;
 }
 
-const AgentLiveCard: React.FC<AgentLiveCardProps> = ({ agent, isRunning, isStarting, streams, onToggle, onSelectAgent, pinned, unfolded, onUnfold }) => {
+const AgentLiveCard: React.FC<AgentLiveCardProps> = ({ agent, isRunning, isStarting, streams, onToggle, onSelectAgent, pinned, unfolded, onUnfold, collapse = 0, collapseTotal = 1 }) => {
   const { liveStatus, lastWord, progress, durationMs, isSleeping, sleepRemainingMs, isOverrun } = useAgentLiveStateFor(agent.id);
   const tutorial = useTutorialFlow();
   useEffect(() => {
@@ -82,6 +86,16 @@ const AgentLiveCard: React.FC<AgentLiveCardProps> = ({ agent, isRunning, isStart
     ? "This is your micro agent! It checks the demo tab on a loop" : null;
 
   const folded = pinned && !unfolded;
+  // The fold animates only for the user's tap. Scrolling into the pinned state must not: the
+  // collapse has already shrunk the preview to nothing by then, and animating the grid row
+  // from full height would flash the whole preview back.
+  const [tapped, setTapped] = useState(false);
+  useEffect(() => { if (!pinned) setTapped(false); }, [pinned]);
+  // Mid-collapse: the preview is clipped from the bottom, then the header tightens to the bar's.
+  const HEADER_SLACK = 12; // 64px header -> 52px bar
+  const collapsing = !pinned && collapse > 0;
+  const previewPx = Math.max(0, collapseTotal - HEADER_SLACK - collapse);
+  const headerPx = 64 - Math.min(HEADER_SLACK, Math.max(0, collapse - (collapseTotal - HEADER_SLACK)));
 
   const isLive = isRunning || isStarting;
   const overrun = isLive && isOverrun;
@@ -97,7 +111,7 @@ const AgentLiveCard: React.FC<AgentLiveCardProps> = ({ agent, isRunning, isStart
 
   const thumbnail = folded ? previewStream(agent, streams) : null;
   const opensAgent = !pinned && !!onSelectAgent;
-  const handleHeaderClick = pinned ? () => onUnfold(!unfolded) : opensAgent ? () => onSelectAgent!(agent.id) : undefined;
+  const handleHeaderClick = pinned ? () => { setTapped(true); onUnfold(!unfolded); } : opensAgent ? () => onSelectAgent!(agent.id) : undefined;
 
   return (
     <div className="relative w-full bg-white border border-gray-200 rounded-xl shadow-lg">
@@ -107,7 +121,10 @@ const AgentLiveCard: React.FC<AgentLiveCardProps> = ({ agent, isRunning, isStart
           <div className={`w-3 h-3 bg-slate-900 rotate-45 ${pinned ? '-mb-1.5' : '-mt-1.5'}`} />
         </div>
       )}
-      <div className={`flex items-center gap-2 pr-3 ${pinned ? 'h-[52px]' : 'h-16'} ${folded ? '' : 'border-b border-gray-100'}`}>
+      <div
+        className={`flex items-center gap-2 pr-3 ${pinned ? 'h-[52px]' : collapsing ? '' : 'h-16'} ${folded || (collapsing && previewPx === 0) ? '' : 'border-b border-gray-100'}`}
+        style={collapsing ? { height: headerPx } : undefined}
+      >
         <button
           type="button"
           onClick={handleHeaderClick}
@@ -160,8 +177,11 @@ const AgentLiveCard: React.FC<AgentLiveCardProps> = ({ agent, isRunning, isStart
       {/* Folded, not unmounted, so the preview keeps its video. Animates only while pinned:
           returning to the transcript must restore the full height at once (AgentChatCard
           measures it). */}
-      <div className={`grid ${folded ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]'} ${pinned ? 'transition-[grid-template-rows] duration-200 ease-out' : ''}`}>
-        <div className={`min-h-0 ${folded ? 'overflow-hidden invisible' : pinned ? 'max-h-[40vh] overflow-y-auto overscroll-contain' : 'overflow-hidden'}`}>
+      <div className={`grid ${folded ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]'} ${pinned && tapped ? 'transition-[grid-template-rows] duration-200 ease-out' : ''}`}>
+        <div
+          style={collapsing ? { height: previewPx } : undefined}
+          className={`min-h-0 ${collapsing ? 'overflow-hidden' : folded ? 'overflow-hidden invisible' : pinned ? 'max-h-[40vh] overflow-y-auto overscroll-contain' : 'overflow-hidden'}`}
+        >
           <div className="px-4 pt-3">
             <SensorPreviewPanel agentId={agent.id} streams={streams} systemPrompt={agent.system_prompt} />
           </div>
