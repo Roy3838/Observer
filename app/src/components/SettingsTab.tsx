@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Palette, TestTube2, Loader2, FileDown, CheckCircle2, Database, Trash2, Cloud, Server, Cpu, Mic, Monitor, Play, Square, Volume2, Keyboard, Check, Copy, AlertTriangle, Eye, EyeOff, Layers, Move, Maximize2, Zap, ChevronDown, ChevronRight, ScanText, AudioLines, SlidersHorizontal, Sparkles, User, Settings2, ArrowLeft } from 'lucide-react';
 import { SensorSettings } from '../utils/settings';
 import { StreamManager } from '../utils/streamManager';
-import { isDesktop } from '../utils/platform';
+import { isDesktop, isMobile, isTauri } from '../utils/platform';
 
 // Whisper imports
 import { WhisperModelManager } from '../utils/whisper/WhisperModelManager';
@@ -136,7 +136,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({ isDarkMode = false, onToggleD
   const [mcpCommandCopied, setMcpCommandCopied] = useState(false);
   const [mcpCommand, setMcpCommand] = useState<string | null>(null);
   useEffect(() => {
-    if (!isDesktop()) return;
+    if (!isTauri()) return;
     invoke<string>('get_mcp_connect_command')
       .then(setMcpCommand)
       .catch(error => Logger.error('MCP', `Couldn't load the connect command: ${error instanceof Error ? error.message : String(error)}`));
@@ -687,10 +687,12 @@ const SettingsTab: React.FC<SettingsTabProps> = ({ isDarkMode = false, onToggleD
 
         <UserInfoCard />
 
-        {isDesktop() && (
+        {isTauri() && (
           <Section
             title="MCP"
-            description="Let Claude Code and other MCP clients drive Observer. A client connecting turns this on, and the Observer chat pauses while it is on."
+            description={isMobile()
+              ? "Let Claude Code and other MCP clients on a computer on the same Wi-Fi drive Observer on this phone: run the command there and keep Observer open. A client connecting turns this on, and the Observer chat pauses while it is on."
+              : "Let Claude Code and other MCP clients drive Observer. A client connecting turns this on, and the Observer chat pauses while it is on."}
             icon={<Server className="h-4 w-4" />}
             badge={<Switch checked={mcpOn} onChange={() => setMcpOn(!mcpOn)} label="Toggle MCP" />}
           >

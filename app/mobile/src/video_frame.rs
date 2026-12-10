@@ -22,7 +22,7 @@ use tauri::ipc::Channel;
 use tokio::sync::RwLock;
 use tokio::time::interval;
 
-use crate::server::FrameData;
+use crate::stream::FrameData;
 
 use once_cell::sync::Lazy;
 

@@ -23,7 +23,7 @@ use tauri::ipc::Channel;
 use tokio::sync::RwLock;
 use tokio::time::interval;
 
-use crate::server::AudioData;
+use crate::stream::AudioData;
 
 use once_cell::sync::Lazy;
 

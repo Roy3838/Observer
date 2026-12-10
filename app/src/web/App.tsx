@@ -11,7 +11,7 @@ import { useIOSKeyboard } from '@hooks/useIOSKeyboard';
 import { useAgentGridLayout, GRID_ROW_HEIGHT, GRID_MARGIN } from '@hooks/useAgentGridLayout';
 import GridLayout from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
-import { isMobile, confirm, isDesktop, isTauri, getPlatformName } from '@utils/platform';
+import { isMobile, confirm, isDesktop, getPlatformName } from '@utils/platform';
 import { version as appVersion } from '../../package.json';
 import type { QuotaInfo } from '@/types/quota';
 import { fetchQuota, remaining as remainingOf } from '@/types/quota';
@@ -392,7 +392,7 @@ function AppContent() {
   };
 
   const handleSetAppInferenceUrl = async (url: string) => {
-    if (!isTauri()) return;
+    if (!isDesktop()) return;
     try {
       const { invoke } = await import('@tauri-apps/api/core');
       await invoke('set_ollama_url', { newUrl: url });
@@ -479,10 +479,10 @@ function AppContent() {
     return () => window.removeEventListener('quotaUpdated', handleQuotaUpdate);
   }, []);
 
-  // Load custom servers + (Tauri) the saved inference URL once on mount
+  // Load custom servers + (desktop) the saved inference URL once on mount
   useEffect(() => {
     setCustomServers(loadCustomServers());
-    if (isTauri()) {
+    if (isDesktop()) {
       import('@tauri-apps/api/core').then(({ invoke }) => {
         invoke<string | null>('get_ollama_url').then(url => {
           Logger.info('SETTINGS', `Loaded inference URL: ${url}`);

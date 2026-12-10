@@ -1,15 +1,18 @@
-use std::sync::{Mutex, atomic::{AtomicBool, Ordering}};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 use tauri::{ipc::Channel, AppHandle, Emitter, Manager, State};
-use base64::Engine;
 
 // Global flag to signal download cancellation
 static DOWNLOAD_CANCELLED: AtomicBool = AtomicBool::new(false);
 // Global flag to signal generation cancellation
 static GENERATION_CANCELLED: AtomicBool = AtomicBool::new(false);
 
-mod server;
-use server::{AudioData, FrameData, ServerState, start_server};
+mod stream;
+use stream::{AudioData, FrameData, StreamChannels};
+
+// The desktop app's MCP server, shared: here it serves the LAN, so a computer on the same Wi-Fi
+// can drive Observer on this phone.
+#[path = "../../desktop/src/mcp_server.rs"]
+mod mcp_server;
 
 #[cfg(target_os = "ios")]
 mod audio_ring;
@@ -17,93 +20,47 @@ mod audio_ring;
 #[cfg(target_os = "ios")]
 mod video_frame;
 
+// ============================================================================
+// Settings (app_data_dir/settings.json)
+// ============================================================================
 
-pub struct AppSettings {
-    pub ollama_url: Mutex<Option<String>>,
+fn settings_path(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.path().app_data_dir().ok().map(|dir| dir.join("settings.json"))
 }
 
-#[tauri::command]
-async fn set_ollama_url(
-    new_url: Option<String>,
-    settings: State<'_, AppSettings>,
-    app_handle: AppHandle,
-) -> Result<(), String> {
-    eprintln!("set_ollama_url called with: {:?}", new_url);
+fn load_settings(app: &AppHandle) -> serde_json::Value {
+    settings_path(app)
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_else(|| serde_json::json!({}))
+}
 
-    // Update in-memory
-    *settings.ollama_url.lock().unwrap() = new_url.clone();
-    eprintln!("Updated in-memory ollama_url");
-
-    // Persist to file
-    let config_path = app_handle.path().app_data_dir()
-        .map_err(|e| {
-            eprintln!("ERROR getting app_data_dir: {}", e);
-            e.to_string()
-        })?
-        .join("settings.json");
-
-    eprintln!("Config path: {:?}", config_path);
-
-    // Ensure directory exists
-    if let Some(parent) = config_path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| {
-            eprintln!("ERROR creating directory: {}", e);
-            e.to_string()
-        })?;
+/// Save the MCP switch, keeping whatever else settings.json holds.
+fn save_mcp_enabled(app: &AppHandle, enabled: bool) -> Result<(), String> {
+    let path = settings_path(app).ok_or("no app data directory")?;
+    let mut settings = load_settings(app);
+    if !settings.is_object() {
+        settings = serde_json::json!({});
     }
-
-    let config = serde_json::json!({ "ollama_url": new_url });
-    std::fs::write(&config_path, serde_json::to_string_pretty(&config).unwrap())
-        .map_err(|e| {
-            eprintln!("ERROR writing settings: {}", e);
-            e.to_string()
-        })?;
-
-    eprintln!("Saved ollama_url to {:?}", config_path);
-    Ok(())
+    settings["mcp_enabled"] = serde_json::Value::Bool(enabled);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&path, serde_json::to_string_pretty(&settings).unwrap()).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-async fn get_ollama_url(
-    settings: State<'_, AppSettings>,
-) -> Result<Option<String>, String> {
-    Ok(settings.ollama_url.lock().unwrap().clone())
-}
-
-/// Unified command: returns broadcast state + latest frame in one call
-#[tauri::command]
-async fn get_broadcast_status(
-    state: State<'_, ServerState>
-) -> Result<serde_json::Value, String> {
-    let broadcast = state.broadcast.read().await;
-    let frame = state.latest_frame.read().await;
-
-    let current_time = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_secs_f64();
-
-    // Consider stale if active but no frames for >3 seconds
-    let is_stale = broadcast.is_active && broadcast.last_frame_at
-        .map(|t| current_time - t > 3.0)
-        .unwrap_or(true);
-
-    // Build frame data if available
-    let (frame_base64, frame_timestamp) = match frame.as_ref() {
-        Some((data, timestamp)) => {
-            let base64 = base64::prelude::BASE64_STANDARD.encode(data);
-            (Some(base64), Some(*timestamp))
+/// Serve /mcp on every interface, so a computer on the same Wi-Fi can reach it.
+async fn start_mcp_server(link: Arc<mcp_server::PageLink>) {
+    let address = ("0.0.0.0", mcp_server::PORT);
+    match tokio::net::TcpListener::bind(address).await {
+        Ok(listener) => {
+            log::info!("MCP server listening on http://0.0.0.0:{}/mcp", mcp_server::PORT);
+            if let Err(e) = axum::serve(listener, mcp_server::router::<()>(link)).await {
+                log::error!("MCP server error: {}", e);
+            }
         }
-        None => (None, None)
-    };
-
-    Ok(serde_json::json!({
-        "isActive": broadcast.is_active,
-        "isStale": is_stale,
-        "frame": frame_base64,
-        "timestamp": frame_timestamp,
-        "frameCount": broadcast.frame_count
-    }))
+        Err(e) => log::error!("MCP server: failed to bind 0.0.0.0:{}: {}", mcp_server::PORT, e),
+    }
 }
 
 /// Start capture stream with channel-based frame delivery
@@ -111,13 +68,13 @@ async fn get_broadcast_status(
 /// On Android: Sets up JNI channel for frame callbacks
 #[tauri::command]
 async fn start_capture_stream_cmd(
-    state: State<'_, ServerState>,
+    state: State<'_, StreamChannels>,
     on_frame: Channel<FrameData>,
     #[allow(unused_variables)] app_group_path: Option<String>,
 ) -> Result<(), String> {
     eprintln!("Starting capture stream with channel");
 
-    // Store the channel in ServerState (used by iOS)
+    // Store the channel (used by iOS)
     state.set_frame_channel(Some(on_frame.clone())).await;
 
     // On iOS, start the video frame reader
@@ -140,7 +97,7 @@ async fn start_capture_stream_cmd(
     #[cfg(target_os = "android")]
     {
         eprintln!("Setting up Android JNI frame channel");
-        // SAFETY: Both FrameData types (server::FrameData and android::FrameData) have
+        // SAFETY: Both FrameData types (stream::FrameData and android::FrameData) have
         // identical structure and serde serialization. Channel<T> serializes T to JSON,
         // so as long as the JSON format matches (which it does), this transmute is safe.
         // Both types have: frame (Vec<u8> with serde_bytes), timestamp (f64), width (u32),
@@ -156,7 +113,7 @@ async fn start_capture_stream_cmd(
 /// Stop the capture stream channel
 #[tauri::command]
 async fn stop_capture_stream_cmd(
-    state: State<'_, ServerState>,
+    state: State<'_, StreamChannels>,
 ) -> Result<(), String> {
     eprintln!("Stopping capture stream channel");
 
@@ -172,7 +129,7 @@ async fn stop_capture_stream_cmd(
         tauri_plugin_screen_capture::android::clear_frame_channel();
     }
 
-    // Clear the channel in ServerState
+    // Clear the channel
     state.set_frame_channel(None).await;
 
     Ok(())
@@ -231,13 +188,13 @@ async fn set_app_group_path_cmd(path: String) -> Result<(), String> {
 /// On Android: Sets up JNI channel for audio callbacks
 #[tauri::command]
 async fn start_audio_stream_cmd(
-    state: State<'_, ServerState>,
+    state: State<'_, StreamChannels>,
     on_audio: Channel<AudioData>,
     #[allow(unused_variables)] app_group_path: Option<String>,
 ) -> Result<(), String> {
     eprintln!("🎵 Starting audio stream with channel");
 
-    // Store the channel in ServerState (used by iOS)
+    // Store the channel (used by iOS)
     state.set_audio_channel(Some(on_audio.clone())).await;
 
     // On iOS, start the ring buffer reader
@@ -260,9 +217,9 @@ async fn start_audio_stream_cmd(
     #[cfg(target_os = "android")]
     {
         eprintln!("🎵 Setting up Android JNI audio channel");
-        // SAFETY: Both AudioData types (server::AudioData and android::AudioData) serialize
+        // SAFETY: Both AudioData types (stream::AudioData and android::AudioData) serialize
         // to compatible JSON. The main difference is field names but both use camelCase.
-        // server::AudioData has: samples, timestamp, sample_rate, channels, chunk_count
+        // stream::AudioData has: samples, timestamp, sample_rate, channels, chunk_count
         // android::AudioData has: samples, timestamp, sample_rate, sample_count
         // The frontend handles both formats, so this transmute is safe for the channel.
         let android_channel: tauri::ipc::Channel<tauri_plugin_screen_capture::android::AudioData> =
@@ -276,7 +233,7 @@ async fn start_audio_stream_cmd(
 /// Stop the audio stream channel
 #[tauri::command]
 async fn stop_audio_stream_cmd(
-    state: State<'_, ServerState>,
+    state: State<'_, StreamChannels>,
 ) -> Result<(), String> {
     eprintln!("🔇 Stopping audio stream channel");
 
@@ -292,7 +249,7 @@ async fn stop_audio_stream_cmd(
         tauri_plugin_screen_capture::android::clear_audio_channel();
     }
 
-    // Clear the channel in ServerState
+    // Clear the channel
     state.set_audio_channel(None).await;
 
     Ok(())
@@ -1085,12 +1042,6 @@ pub fn run() {
     // EARLY LOG - Check if app is starting
     eprintln!("🚀🚀🚀 OBSERVER APP STARTING 🚀🚀🚀");
 
-    // Initialize server state for broadcast frames
-    let server_state = ServerState::new();
-    let server_state_for_setup = server_state.clone();
-
-    eprintln!("📦 ServerState created, spawning frame server...");
-
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_screen_capture::init())
         .plugin(tauri_plugin_pip::init())
@@ -1115,42 +1066,20 @@ pub fn run() {
     }
 
     builder.setup(move |app| {
-            // Load persisted ollama_url from settings.json
-            let config_path = app.path().app_data_dir()
-                .ok()
-                .map(|p| p.join("settings.json"));
-
-            eprintln!("Looking for settings at: {:?}", config_path);
-
-            let ollama_url = config_path
-                .and_then(|path| {
-                    let result = std::fs::read_to_string(&path);
-                    eprintln!("Read settings file result: {:?}", result.as_ref().map(|_| "OK").map_err(|e| e.to_string()));
-                    result.ok()
-                })
-                .and_then(|s| {
-                    eprintln!("Settings content: {}", s);
-                    serde_json::from_str::<serde_json::Value>(&s).ok()
-                })
-                .and_then(|v| v["ollama_url"].as_str().map(String::from))
-                .or_else(|| Some("http://localhost:11434".to_string()));
-
-            eprintln!("Loaded ollama_url: {:?}", ollama_url);
-
-            app.manage(AppSettings {
-                ollama_url: Mutex::new(ollama_url),
-            });
-
-            // Start HTTP server in background using Tauri's async runtime
-            eprintln!("🌐 About to spawn server task...");
-            let server_state_clone = server_state_for_setup.clone();
-            let app_handle = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                eprintln!("🔥 Server task starting...");
-                start_server(server_state_clone, app_handle).await;
-                eprintln!("⚠️ Server task ended (this shouldn't happen)");
-            });
-            eprintln!("✅ Server task spawned");
+            // MCP server for clients on the same Wi-Fi (mcp_server.rs).
+            let handle = app.handle().clone();
+            let mcp_enabled = load_settings(&handle)["mcp_enabled"].as_bool().unwrap_or(false);
+            let mcp_link = mcp_server::PageLink::new(
+                handle.clone(),
+                mcp_enabled,
+                mcp_server::Platform {
+                    token_path: handle.path().app_config_dir().ok().map(|dir| dir.join("mcp-token")),
+                    save_enabled: save_mcp_enabled,
+                    lan: true,
+                },
+            );
+            app.manage(mcp_link.clone());
+            tauri::async_runtime::spawn(start_mcp_server(mcp_link));
 
             // Forward LlmEngine log lines to the frontend via a Tauri event.
             {
@@ -1165,11 +1094,14 @@ pub fn run() {
 
             Ok(())
         })
-        .manage(server_state) // Make state available to commands
+        .manage(StreamChannels::default())
         .invoke_handler(tauri::generate_handler![
-            set_ollama_url,
-            get_ollama_url,
-            get_broadcast_status,
+            // MCP server (shared with desktop)
+            mcp_server::mcp_attach,
+            mcp_server::mcp_reply,
+            mcp_server::get_mcp_enabled,
+            mcp_server::set_mcp_enabled,
+            mcp_server::get_mcp_connect_command,
             start_capture_stream_cmd,
             stop_capture_stream_cmd,
             start_audio_stream_cmd,

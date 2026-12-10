@@ -1,11 +1,11 @@
 // src/mcp/host.ts
 //
-// The page's end of Observer's MCP server (app/desktop/src/mcp_server.rs), which speaks MCP to
-// outside clients and runs each tool call here, through core.ts, as the 'external' surface.
+// The page's end of Observer's MCP server (app/desktop/src/mcp_server.rs, also built into the
+// mobile app), which speaks MCP to outside clients and runs each tool call here, through core.ts, as the 'external' surface.
 //
-//   client ─HTTP─▶ desktop /mcp ─{op:'call'}─▶ this Channel ─▶ callTool ─▶ mcp_reply
+//   client ─HTTP─▶ app /mcp ─{op:'call'}─▶ this Channel ─▶ callTool ─▶ mcp_reply
 //
-// The page attaches once per load; a reload attaches again and the desktop app fails whatever
+// The page attaches once per load; a reload attaches again and the native app fails whatever
 // the old page was running. Whether calls arrive at all is the MCP switch's business (mcpSwitch.ts).
 
 import { Channel, invoke } from '@tauri-apps/api/core';
@@ -26,7 +26,7 @@ export interface HostContext {
 
 let started = false;
 
-/** Attach this page to the desktop app's MCP server. Desktop only; once per page load. */
+/** Attach this page to the native app's MCP server. Desktop and mobile apps; once per page load. */
 export function startMcpHost(getContext: () => HostContext): void {
   if (started) return;
   started = true;
@@ -47,11 +47,11 @@ export function startMcpHost(getContext: () => HostContext): void {
       userEmail: () => getContext().userEmail,
     });
     running.delete(message.id);
-    // A cancelled call was already answered by the desktop app.
+    // A cancelled call was already answered by the native app.
     if (!controller.signal.aborted) invoke('mcp_reply', { id: message.id, result }).catch(() => {});
   };
 
   const tools = listTools('external').map(t => ({ name: t.name, description: t.description, inputSchema: t.parameters }));
   invoke('mcp_attach', { channel, tools, instructions: getMcpSystemPrompt() })
-    .catch(error => console.error('MCP: could not attach to the desktop app', error));
+    .catch(error => console.error('MCP: could not attach to the app', error));
 }

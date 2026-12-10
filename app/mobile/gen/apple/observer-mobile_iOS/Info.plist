@@ -50,7 +50,7 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Observer needs local network access to connect to your inference server</string>
+	<string>Observer needs local network access to connect to your inference server and to let MCP clients on your Wi-Fi, like Claude Code on your computer, connect to it</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

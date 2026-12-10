@@ -16,7 +16,7 @@ import { useRemoteControl, type RemoteControlState } from './useRemoteControl';
 import { useAgentWake } from './agentWake';
 import UserInfoModal from '@components/AICreator/UserInfoModal';
 import PipDebugPanel from '@components/debug/PipDebugPanel';
-import { isDesktop, isMobile } from '@utils/platform';
+import { isMobile, isTauri } from '@utils/platform';
 import { watchMcpSwitch } from './mcpSwitch';
 import { startMcpHost } from './host';
 import { startExternalInbox } from './externalInbox';
@@ -63,9 +63,10 @@ export const MCPProvider: React.FC<MCPProviderProps> = ({ getToken, isUsingObSer
     }));
   }, []);
   // Outside MCP clients (Claude Code, `observe mcp`) reach these same tools through the
-  // desktop app's MCP server while the MCP switch is on. See host.ts and mcpSwitch.ts.
+  // native app's MCP server while the MCP switch is on: the desktop app's on this computer, the
+  // mobile app's from a computer on the same Wi-Fi. See host.ts and mcpSwitch.ts.
   useEffect(() => {
-    if (!isDesktop()) return;
+    if (!isTauri()) return;
     watchMcpSwitch();
     startExternalInbox();
     startMcpHost(() => latestRef.current);

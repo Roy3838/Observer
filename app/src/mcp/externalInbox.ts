@@ -1,7 +1,7 @@
 // src/mcp/externalInbox.ts
 //
 // What outside MCP clients wait on (wait_for_agents, externalTools.ts): agents' mcp() messages
-// and agents stopping, in one numbered log. Started by MCPProvider on desktop; an agent's mcp()
+// and agents stopping, in one numbered log. Started by MCPProvider in the native apps; an agent's mcp()
 // comes here while the MCP switch is on (agentWake.ts).
 //
 // Clients read the log with a cursor, "everything after this one", and nothing is ever taken

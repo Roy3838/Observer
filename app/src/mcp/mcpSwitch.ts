@@ -1,7 +1,7 @@
 // src/mcp/mcpSwitch.ts
 //
-// The page's view of the MCP switch (desktop only). The desktop app owns it and saves it
-// (mcp_server.rs): on, outside MCP clients drive Observer and the in-app chat is locked; off,
+// The page's view of the MCP switch (desktop and mobile apps). The native app owns it and saves
+// it (mcp_server.rs): on, outside MCP clients drive Observer and the in-app chat is locked; off,
 // the chat drives it. `observe mcp` turns it on.
 
 import { invoke } from '@tauri-apps/api/core';
@@ -17,7 +17,7 @@ function update(value: boolean): void {
   for (const listener of listeners) listener();
 }
 
-/** Start following the switch. Called once on desktop, by MCPProvider. */
+/** Start following the switch. Called once in the native apps, by MCPProvider. */
 export function watchMcpSwitch(): void {
   if (watching) return;
   watching = true;
@@ -25,7 +25,7 @@ export function watchMcpSwitch(): void {
   listen<boolean>('mcp-enabled-changed', event => update(event.payload)).catch(() => {});
 }
 
-/** Whether outside MCP clients are driving Observer (always false outside the desktop app). */
+/** Whether outside MCP clients are driving Observer (always false on the web). */
 export function isMcpOn(): boolean {
   return on;
 }
@@ -35,7 +35,7 @@ export function subscribeMcpSwitch(listener: () => void): () => void {
   return () => { listeners.delete(listener); };
 }
 
-/** Flip the switch. The desktop app saves it and announces the change back. */
+/** Flip the switch. The native app saves it and announces the change back. */
 export function setMcpOn(value: boolean): Promise<void> {
   return invoke('set_mcp_enabled', { enabled: value });
 }

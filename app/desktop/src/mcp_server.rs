@@ -1,4 +1,6 @@
 // Observer's MCP server, for outside clients (Claude Code, Cursor, the MCP Inspector, ...).
+// Shared by the desktop app and the mobile app (app/mobile/src/lib.rs includes this file);
+// what differs between them is a `Platform`.
 //
 //   client ─Streamable HTTP─▶ /mcp (here, rmcp) ─Tauri IPC─▶ page (app/src/mcp/host.ts → core.ts)
 //   stdio client ─▶ `observe mcp` ─┘
@@ -13,9 +15,11 @@
 // A client connecting with the token turns it on (its `initialize`); requests from sessions
 // opened before the user turned it off don't, so turning it off gives the chat back.
 //
-// Security: every request needs the bearer token in <config_dir>/observe/mcp-token (readable
-// only by the user); rmcp only accepts loopback Host headers (DNS rebinding) and we reject any
-// request carrying an Origin, so a web page can't reach it.
+// Security: every request needs the bearer token (desktop: <config_dir>/observe/mcp-token,
+// readable only by the user), and we reject any request carrying an Origin, so a web page can't
+// reach it. On desktop rmcp also accepts only loopback Host headers. The mobile app serves the
+// LAN (a laptop points at the phone's Wi-Fi address), so it accepts any Host; the token and the
+// Origin check are what stop a DNS-rebinding page there. The token crosses the Wi-Fi in clear.
 
 use axum::{
     body::Body,
@@ -41,12 +45,16 @@ use rmcp::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::net::{IpAddr, UdpSocket};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{ipc::Channel, AppHandle, Emitter, State as TauriState};
 use tokio::sync::{oneshot, watch};
 
+/// Where /mcp listens, on both apps.
+pub const PORT: u16 = 3838;
 /// How long a request waits for the page to attach (Observer just launched, or reloading).
 const PAGE_WAIT: Duration = Duration::from_secs(30);
 /// How often a running call tells the client it's alive (wait_for_agents can take hours).
@@ -97,12 +105,25 @@ impl ToolResult {
     }
 }
 
+/// What the desktop and mobile apps do differently.
+pub struct Platform {
+    /// Where the token is kept. Desktop: <config_dir>/observe/mcp-token, where `observe mcp` reads it.
+    pub token_path: Option<PathBuf>,
+    /// Saves the MCP switch with the app's settings.
+    pub save_enabled: fn(&AppHandle, bool) -> Result<(), String>,
+    /// Serve the LAN, not only this device (mobile): any Host header is accepted, and the
+    /// connect command names this device's Wi-Fi address.
+    pub lan: bool,
+}
+
 /// The server's side of the page: its Channel, the calls it's running, and the MCP switch.
 pub struct PageLink {
     app: AppHandle,
     /// Observer's version, as the server reports it.
     version: String,
     token: String,
+    save_enabled: fn(&AppHandle, bool) -> Result<(), String>,
+    lan: bool,
     enabled: AtomicBool,
     page: Mutex<Option<Channel<PageMsg>>>,
     pending: Mutex<HashMap<u64, oneshot::Sender<ToolResult>>>,
@@ -113,11 +134,13 @@ pub struct PageLink {
 }
 
 impl PageLink {
-    pub fn new(app: AppHandle, enabled: bool) -> Arc<Self> {
+    pub fn new(app: AppHandle, enabled: bool, platform: Platform) -> Arc<Self> {
         Arc::new(Self {
             version: app.package_info().version.to_string(),
             app,
-            token: load_or_create_token(),
+            token: load_or_create_token(platform.token_path.as_deref()),
+            save_enabled: platform.save_enabled,
+            lan: platform.lan,
             enabled: AtomicBool::new(enabled),
             page: Mutex::new(None),
             pending: Mutex::new(HashMap::new()),
@@ -138,7 +161,7 @@ impl PageLink {
             return;
         }
         log::info!("MCP turned {}", if on { "on" } else { "off" });
-        if let Err(e) = crate::shortcuts::save_mcp_enabled(&self.app, on) {
+        if let Err(e) = (self.save_enabled)(&self.app, on) {
             log::warn!("Couldn't save the MCP switch: {}", e);
         }
         let _ = self.app.emit("mcp-enabled-changed", on);
@@ -265,13 +288,18 @@ impl ServerHandler for ObserverMcp {
 
 /// /mcp (the MCP endpoint) and /mcp/enable (what `observe mcp` calls to turn the switch on).
 pub fn router<S: Clone + Send + Sync + 'static>(link: Arc<PageLink>) -> Router<S> {
+    let mut config = StreamableHttpServerConfig::default().enforce_origin_validation();
+    if link.lan {
+        // Reached at the device's Wi-Fi address, which changes from network to network.
+        config = config.disable_allowed_hosts();
+    }
     let service = StreamableHttpService::new(
         {
             let link = link.clone();
             move || Ok(ObserverMcp(link.clone()))
         },
         Arc::new(LocalSessionManager::default()),
-        StreamableHttpServerConfig::default().enforce_origin_validation(),
+        config,
     );
     Router::new()
         .route_service("/mcp", service)
@@ -313,11 +341,23 @@ fn is_initialize(body: &[u8]) -> bool {
 }
 
 /// What to paste in a terminal to connect Claude Code over HTTP, token included.
-fn connect_command(token: &str) -> String {
+fn connect_command(host: &str, token: &str) -> String {
     format!(
-        "claude mcp add --transport http observer http://127.0.0.1:3838/mcp --header \"Authorization: Bearer {}\"",
-        token
+        "claude mcp add --transport http observer http://{}:{}/mcp --header \"Authorization: Bearer {}\"",
+        host, PORT, token
     )
+}
+
+/// This device's address on its local network: the source address of the default route
+/// (connecting a UDP socket sends nothing). None when that isn't a private IPv4 address, such as
+/// a phone on cellular only.
+fn lan_address() -> Option<IpAddr> {
+    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("8.8.8.8:80").ok()?;
+    match socket.local_addr().ok()?.ip() {
+        IpAddr::V4(ip) if ip.is_private() => Some(IpAddr::V4(ip)),
+        _ => None,
+    }
 }
 
 async fn enable_handler(State(link): State<Arc<PageLink>>) -> Json<Value> {
@@ -326,20 +366,20 @@ async fn enable_handler(State(link): State<Arc<PageLink>>) -> Json<Value> {
 }
 
 /// The token clients send, created once: HTTP client configs that hold it keep working.
-fn load_or_create_token() -> String {
-    let Some(dir) = dirs::config_dir().map(|d| d.join("observe")) else {
-        log::error!("MCP: no config directory; clients can't authenticate");
-        return uuid::Uuid::new_v4().simple().to_string();
+fn load_or_create_token(path: Option<&Path>) -> String {
+    let token = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
+    let Some(path) = path else {
+        log::error!("MCP: no config directory; the token changes on every launch");
+        return token;
     };
-    let path = dir.join("mcp-token");
-    if let Ok(token) = std::fs::read_to_string(&path) {
-        let token = token.trim();
-        if !token.is_empty() {
-            return token.to_string();
+    if let Ok(saved) = std::fs::read_to_string(path) {
+        let saved = saved.trim();
+        if !saved.is_empty() {
+            return saved.to_string();
         }
     }
-    let token = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
-    let result = std::fs::create_dir_all(&dir).and_then(|_| {
+    let dir = path.parent().unwrap_or(Path::new("."));
+    let result = std::fs::create_dir_all(dir).and_then(|_| {
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create(true).truncate(true);
         #[cfg(unix)]
@@ -348,7 +388,7 @@ fn load_or_create_token() -> String {
             options.mode(0o600);
         }
         use std::io::Write;
-        options.open(&path)?.write_all(token.as_bytes())
+        options.open(path)?.write_all(token.as_bytes())
     });
     if let Err(e) = result {
         log::error!("MCP: couldn't write {:?}: {}", path, e);
@@ -386,8 +426,14 @@ pub fn set_mcp_enabled(link: TauriState<'_, Arc<PageLink>>, enabled: bool) {
     link.set_enabled(enabled);
 }
 
-/// The sidebar's "copy connect command" button.
+/// Settings' "copy connect command" button. On mobile it names the Wi-Fi address, read each
+/// time Settings opens since it changes from network to network.
 #[tauri::command]
 pub fn get_mcp_connect_command(link: TauriState<'_, Arc<PageLink>>) -> String {
-    connect_command(&link.token)
+    let host = match (link.lan, lan_address()) {
+        (true, Some(ip)) => ip.to_string(),
+        (true, None) => "<this phone's Wi-Fi address>".into(),
+        (false, _) => "127.0.0.1".into(),
+    };
+    connect_command(&host, &link.token)
 }

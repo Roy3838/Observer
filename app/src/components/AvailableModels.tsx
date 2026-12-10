@@ -12,7 +12,7 @@ import LlamaCppSamplerPanel from '@components/ModelCard/LlamaCppSamplerPanel';
 import RemoteInferenceParamsPanel from '@components/ModelCard/RemoteInferenceParamsPanel';
 import { ModelRow, RowButtonPrimary, RowButtonGhost, RowIconButton } from '@components/ModelCard/ModelRow';
 import pullModelManager, { PullState } from '@utils/pullModelManager';
-import { platformFetch, isTauri, isWeb } from '@utils/platform';
+import { platformFetch, isDesktop, isTauri, isWeb } from '@utils/platform';
 import { invoke } from '@tauri-apps/api/core';
 import { NativeLlmManager } from '@utils/localLlm/NativeLlmManager';
 import { GemmaModelManager } from '@utils/localLlm/GemmaModelManager';
@@ -1285,7 +1285,8 @@ const AvailableModels: React.FC<AvailableModelsProps> = ({
 
             {advancedTab === 'servers' && (
               <div className="space-y-5 text-sm">
-                {isTauriApp && (
+                {/* Desktop only: the desktop app proxies this server on localhost:3838. */}
+                {isDesktop() && (
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <span className="font-medium text-gray-800">Local server</span>

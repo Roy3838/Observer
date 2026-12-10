@@ -1368,7 +1368,15 @@ pub fn run() {
                 });
             }
 
-            let mcp_link = mcp_server::PageLink::new(app.handle().clone(), loaded_config.mcp_enabled);
+            let mcp_link = mcp_server::PageLink::new(
+                app.handle().clone(),
+                loaded_config.mcp_enabled,
+                mcp_server::Platform {
+                    token_path: dirs::config_dir().map(|d| d.join("observe").join("mcp-token")),
+                    save_enabled: shortcuts::save_mcp_enabled,
+                    lan: false,
+                },
+            );
             app.manage(mcp_link.clone());
             app.manage(UnifiedShortcutState {
                 config: Mutex::new(loaded_config),
