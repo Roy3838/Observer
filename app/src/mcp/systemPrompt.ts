@@ -113,7 +113,7 @@ if (decision.noul < 0.25 || decision.dropped) {
   await stopAgent();
 }
 3. set_screen_crop around the upload text, capture_screen with agent_id to check it, start_agent, get_iteration: it must see the upload and NOT have fired.
-4. wait_for_agents (pass the cursor from the last result). When the note arrives, do the action yourself with YOUR tools.
+4. wait_for_agents. Here's where you'll wait until you get notified the thing happened. When the note arrives, do the action yourself with YOUR tools.
 
 RULES
 - Agent code runs in a tiny sandbox: only the agent API (mcp, notify, sendX, memory, stopAgent). No fetch, no openUrl, no shell. Real work happens in your tools, after mcp().
