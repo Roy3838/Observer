@@ -31,7 +31,7 @@ import type { GemmaModelState, NativeModelState } from '@utils/localLlm/types';
 import { ModelManager, type Model } from '@utils/ModelManager';
 import { ModelRow, RowButtonGhost } from '@components/ModelCard/ModelRow';
 import RecipeMini from './RecipeMini';
-import AgentChatCard, { PINNED_CARD_HEIGHT } from '@components/Observer/AgentChatCard';
+import AgentChatCard from '@components/Observer/AgentChatCard';
 
 // Synthetic owner id for voice dictation. Mirrors SettingsTab's TEST_AGENT_ID pattern:
 // StreamManager treats it like any agent, so transcription routes through the same
@@ -473,17 +473,6 @@ const MCP: React.FC<MCPProps> = ({
   const [previewImages, setPreviewImages] = useState<string[]>([]);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
-  // How many running cards may pin to the top of the transcript: about a third of its height,
-  // so a landscape phone keeps room to read.
-  const [maxPinned, setMaxPinned] = useState(1);
-  useEffect(() => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() =>
-      setMaxPinned(Math.max(1, Math.floor(el.clientHeight / 3 / PINNED_CARD_HEIGHT))));
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const hasInitialMessageSet = useRef(false);
 
@@ -684,11 +673,29 @@ const MCP: React.FC<MCPProps> = ({
         }
       }
     }
-    const pinnable = [...cardCalls.keys()]
-      .filter(id => runningAgents?.has(id) || startingAgents?.has(id))
-      .slice(-maxPinned);
+    // The running set is the source of truth: a live agent with a card in this transcript shows
+    // inline (and pins when scrolled past); any other live agent (started by an MCP client, the
+    // Micro Agents tab, the phone...) has no place here, so it is pinned at the top for good.
+    const isLive = (id: string) => !!(runningAgents?.has(id) || startingAgents?.has(id));
+    const externals = (agents ?? []).filter(a => isLive(a.id) && !cardCalls.has(a.id));
+    const pinnable = [...externals.map(a => a.id), ...[...cardCalls.keys()].filter(isLive)];
 
-    return merged.map((block, idx) => {
+    const externalCards = externals.map(agent => (
+      <AgentChatCard
+        key={`ext-${agent.id}`}
+        agent={agent}
+        isRunning={runningAgents?.has(agent.id) ?? false}
+        isStarting={startingAgents?.has(agent.id) ?? false}
+        streams={liveStreams}
+        onToggle={onToggleAgent ?? (() => {})}
+        onSelectAgent={onSelectAgent}
+        scrollerRef={scrollerRef}
+        pinIndex={pinnable.indexOf(agent.id)}
+        alwaysPinned
+      />
+    ));
+
+    return [...externalCards, ...merged.map((block, idx) => {
       if (block.type === 'user') {
         return (
           <div key={idx} className="flex flex-col items-end">
@@ -757,7 +764,7 @@ const MCP: React.FC<MCPProps> = ({
         })}
         </React.Fragment>
       );
-    });
+    })];
   };
 
   const SUGGESTIONS = [

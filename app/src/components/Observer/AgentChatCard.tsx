@@ -28,9 +28,11 @@ interface AgentChatCardProps {
   scrollerRef: React.RefObject<HTMLElement>;
   /** Place in the pinned stack, or null to let the card scroll away (e.g. it's stopped). */
   pinIndex: number | null;
+  /** No place in the transcript (the agent wasn't started here): pinned at the top, always. */
+  alwaysPinned?: boolean;
 }
 
-const AgentChatCard: React.FC<AgentChatCardProps> = ({ scrollerRef, pinIndex, ...card }) => {
+const AgentChatCard: React.FC<AgentChatCardProps> = ({ scrollerRef, pinIndex, alwaysPinned = false, ...card }) => {
   const anchorRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const spacerRef = useRef<HTMLDivElement>(null);
@@ -47,10 +49,10 @@ const AgentChatCard: React.FC<AgentChatCardProps> = ({ scrollerRef, pinIndex, ..
     const anchor = anchorRef.current;
     const spacer = spacerRef.current;
     if (!anchor || !spacer) return;
-    const next = canPin && anchor.getBoundingClientRect().top > spacer.getBoundingClientRect().top + 1;
+    const next = alwaysPinned || canPin && anchor.getBoundingClientRect().top > spacer.getBoundingClientRect().top + 1;
     pinnedRef.current = next;
     setPinned(next);
-  }, [canPin]);
+  }, [canPin, alwaysPinned]);
 
   // Sticky measures from inside the scroller's padding; pin flush with its top edge instead,
   // so no line of text shows above the card.
@@ -100,7 +102,7 @@ const AgentChatCard: React.FC<AgentChatCardProps> = ({ scrollerRef, pinIndex, ..
           <AgentLiveCard {...card} pinned={pinned} unfolded={unfolded} onUnfold={setUnfolded} />
         </div>
       </div>
-      <div ref={spacerRef} className="!mt-0" aria-hidden />
+      <div ref={spacerRef} className="!mt-0" style={alwaysPinned ? { height: PINNED_CARD_HEIGHT } : undefined} aria-hidden />
     </>
   );
 };

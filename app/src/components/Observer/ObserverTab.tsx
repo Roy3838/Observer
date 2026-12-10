@@ -71,7 +71,9 @@ const ObserverTab: React.FC<ObserverTabProps> = ({
   onOpenSettings,
 }) => {
   const { messages, isRunning } = useMCPContext();
-  const isEmpty = messages.length === 0 && !isRunning;
+  // A live agent (e.g. one an MCP client started) keeps the chat view up, so its card shows.
+  const hasLiveAgents = runningAgents.size > 0 || startingAgents.size > 0;
+  const isEmpty = messages.length === 0 && !isRunning && !hasLiveAgents;
 
   return (
     <LiveAgentTracking runningAgents={runningAgents} startingAgents={startingAgents}>
