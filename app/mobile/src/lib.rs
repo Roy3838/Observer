@@ -49,6 +49,31 @@ fn save_mcp_enabled(app: &AppHandle, enabled: bool) -> Result<(), String> {
     std::fs::write(&path, serde_json::to_string_pretty(&settings).unwrap()).map_err(|e| e.to_string())
 }
 
+/// The running MCP server task, kept so it can be replaced (restart_mcp_server).
+struct McpServerTask(std::sync::Mutex<Option<tauri::async_runtime::JoinHandle<()>>>);
+
+/// Start the MCP server over. iOS can take a suspended app's listening socket away, and then the
+/// server accepts nothing yet never returns an error, so this runs each time the app becomes
+/// active. The old task is gone before the new one binds, so the port is free again.
+fn restart_mcp_server(app: &AppHandle) {
+    let (Some(link), Some(task)) = (
+        app.try_state::<Arc<mcp_server::PageLink>>(),
+        app.try_state::<McpServerTask>(),
+    ) else {
+        return;
+    };
+    let link = link.inner().clone();
+    let mut running = task.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let old = running.take();
+    *running = Some(tauri::async_runtime::spawn(async move {
+        if let Some(old) = old {
+            old.abort();
+            let _ = old.await;
+        }
+        start_mcp_server(link).await;
+    }));
+}
+
 /// Serve /mcp on every interface, so a computer on the same Wi-Fi can reach it.
 async fn start_mcp_server(link: Arc<mcp_server::PageLink>) {
     let address = ("0.0.0.0", mcp_server::PORT);
@@ -1079,7 +1104,8 @@ pub fn run() {
                 },
             );
             app.manage(mcp_link.clone());
-            tauri::async_runtime::spawn(start_mcp_server(mcp_link));
+            let server = tauri::async_runtime::spawn(start_mcp_server(mcp_link));
+            app.manage(McpServerTask(std::sync::Mutex::new(Some(server))));
 
             // Forward LlmEngine log lines to the frontend via a Tauri event.
             {
@@ -1132,6 +1158,11 @@ pub fn run() {
             llm_set_context_params,
             get_memory_info,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Resumed = event {
+                restart_mcp_server(app);
+            }
+        });
 }

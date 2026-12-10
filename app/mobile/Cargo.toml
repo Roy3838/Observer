@@ -54,6 +54,7 @@ sysinfo = { version = "0.33", default-features = false, features = ["system"] } 
 
 [target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
 tauri-plugin-llm-engine = { path = "../plugins/llm_engine" }
+if-addrs = "0.16"  # Wi-Fi address for the MCP connect command (mcp_server.rs)
 
 [target.'cfg(target_os = "ios")'.dependencies]
 tauri-plugin-ios-keyboard = "0.1"

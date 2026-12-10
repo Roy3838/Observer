@@ -45,7 +45,9 @@ use rmcp::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::net::{IpAddr, UdpSocket};
+use std::net::IpAddr;
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+use std::net::UdpSocket;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -349,8 +351,8 @@ fn connect_command(host: &str, token: &str) -> String {
 }
 
 /// This device's address on its local network: the source address of the default route
-/// (connecting a UDP socket sends nothing). None when that isn't a private IPv4 address, such as
-/// a phone on cellular only.
+/// (connecting a UDP socket sends nothing). None when that isn't a private IPv4 address.
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
 fn lan_address() -> Option<IpAddr> {
     let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
     socket.connect("8.8.8.8:80").ok()?;
@@ -358,6 +360,32 @@ fn lan_address() -> Option<IpAddr> {
         IpAddr::V4(ip) if ip.is_private() => Some(IpAddr::V4(ip)),
         _ => None,
     }
+}
+
+/// This phone's address on its Wi-Fi, read from the interface itself. The default route won't do:
+/// with mobile data on it goes over cellular, and carriers often hand out private 10.x addresses
+/// that a computer on the Wi-Fi can't reach. Wi-Fi is en0 on iOS and wlan* on Android; failing
+/// that, another local link (ethernet, or a hotspot this phone hosts), never cellular
+/// (pdp_ip*, rmnet*, ccmni*).
+#[cfg(any(target_os = "ios", target_os = "android"))]
+fn lan_address() -> Option<IpAddr> {
+    let private: Vec<(String, IpAddr)> = if_addrs::get_if_addrs()
+        .ok()?
+        .into_iter()
+        .filter_map(|iface| match iface.ip() {
+            IpAddr::V4(ip) if ip.is_private() => Some((iface.name, IpAddr::V4(ip))),
+            _ => None,
+        })
+        .collect();
+    let wifi = |name: &str| name == "en0" || name.starts_with("wlan");
+    let local = |name: &str| {
+        ["en", "eth", "bridge", "ap", "swlan"].iter().any(|prefix| name.starts_with(prefix))
+    };
+    private
+        .iter()
+        .find(|(name, _)| wifi(name))
+        .or_else(|| private.iter().find(|(name, _)| local(name)))
+        .map(|(_, ip)| *ip)
 }
 
 async fn enable_handler(State(link): State<Arc<PageLink>>) -> Json<Value> {
