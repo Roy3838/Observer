@@ -5,11 +5,17 @@
 //! app/desktop/src/mcp_server.rs). This command always answers, so the client learns what
 //! Observer is without the app running:
 //!
-//!   1. It answers `initialize` itself, with short `instructions`, and lists one tool:
-//!      `open_observer`.
-//!   2. When the model calls it, the app is launched if needed (and its MCP switch turned on),
-//!      we attach to its endpoint, and tell the client its tool list changed.
-//!   3. From then on it relays MCP messages between stdin/stdout and that endpoint.
+//!   1. It answers `initialize` itself, with short `instructions`, and lists the essentials:
+//!      `screen`, `wait_for` (one simple watch job, app/src/mcp/waitFor.ts) and `open_observer`.
+//!   2. The first call to any of them launches the app if needed (and turns its MCP switch on)
+//!      and attaches to its endpoint. From then on MCP messages are relayed between
+//!      stdin/stdout and that endpoint.
+//!   3. Until the model calls `open_observer`, `tools/list` keeps answering with the essentials,
+//!      so a watch job never loads Observer's full tool set. `open_observer` tells the client
+//!      its tool list changed, and the app's full list comes through from then on.
+//!
+//! Which list the client sees lives only here, for this session: Observer itself is either
+//! open or not.
 //!
 //! stdout carries the protocol, so everything else goes to stderr, and the launched app never
 //! inherits it.
@@ -33,19 +39,67 @@ const RETRY_EVERY: Duration = Duration::from_millis(500);
 
 /// What the model reads on connect, before Observer is even running.
 const INSTRUCTIONS: &str = "\
-Observer watches the user's screen or camera with local vision models and acts when something \
-happens (notify, call, message, log). Use it for long-running watch tasks (\"tell me when X \
-finishes / changes / appears\"), where polling with your own tokens would be slow and expensive.
+Observer watches the user's screen with small vision models, so you can wait for something to \
+happen (\"tell me when X finishes / changes / appears\") without polling with your own tokens.
 
-Observer is a desktop app on this machine. Call `open_observer` first: it opens the app and \
-loads Observer's real tools (create_agent, start_agent, get_runs, ...). If they don't appear \
-right after, list tools again.
+For a simple wait: call `screen` to see the main display, then `wait_for` with one yes/no \
+question about something visible now and a box_2d around it. It returns when the answer \
+changes, with one frame of the region; then act on it yourself.
 
-Then create an agent (what to watch, the trigger, how to notify the user), start it, and \
-check on it with get_runs. Don't poll the screen yourself: the agent runs its own loop inside \
-Observer and acts when the trigger fires.";
+For anything else (notifying the user by phone, WhatsApp or email, the camera, several \
+conditions, managing the user's agents), call `open_observer` to load Observer's full tools.";
 
 const OPEN_TOOL: &str = "open_observer";
+const SCREEN_TOOL: &str = "screen";
+const WAIT_TOOL: &str = "wait_for";
+
+/// The tools the client sees until it calls `open_observer`. `screen` and `wait_for` run in the
+/// app (app/src/mcp/waitFor.ts): keep these descriptions in step with the ones there.
+fn essential_tools() -> Value {
+    json!([
+        {
+            "name": SCREEN_TOOL,
+            "description": "Capture the main display through Observer (opening it if needed). Read wait_for's \
+                            box_2d off this frame: it comes from the same capture pipeline the watch uses, so \
+                            the coordinates line up.",
+            "inputSchema": { "type": "object", "properties": {} },
+        },
+        {
+            "name": WAIT_TOOL,
+            "description": "Wait until something on the main display changes, without spending your tokens. \
+                            Observer asks a small vision decision model `question` about the screen (or the \
+                            box_2d region of it) every 10 seconds, and returns when the answer changes from \
+                            what it is now. Ask about something visible now (\"Is the upload progress bar on \
+                            screen?\", \"Is the build still running?\"). Returns {fired} with the region's last \
+                            frame; {unclear} with the frame when the answer isn't clearly yes or no right now \
+                            (fix the question or the box); or {timed_out}, when the watch keeps running: call \
+                            wait_for again with the same question and box_2d to keep waiting.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "question": { "type": "string", "description": "One yes/no question about what is on screen now." },
+                    "box_2d": {
+                        "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4,
+                        "description": "The region to watch, [ymin, xmin, ymax, xmax] normalized 0–1000, read off \
+                                        screen(). Omit to watch the whole display.",
+                    },
+                    "timeout_seconds": {
+                        "type": "integer",
+                        "description": "How long to wait before returning timed_out (default 900, at most 86400).",
+                    },
+                },
+                "required": ["question"],
+            },
+        },
+        {
+            "name": OPEN_TOOL,
+            "description": "Open the Observer app on this machine and load its full tools (create_agent, \
+                            start_agent, get_runs, notifications, camera, ...). Only for what screen and \
+                            wait_for can't do.",
+            "inputSchema": { "type": "object", "properties": {} },
+        },
+    ])
+}
 
 /// Ends the head of the app's instructions (app/src/mcp/systemPrompt.ts); the full guide follows.
 const GUIDE_MARKER: &str = "=== full guide follows ===";
@@ -63,10 +117,31 @@ pub async fn run() -> Result<(), String> {
         .map(|d| d.join("observe"))
         .ok_or("No config directory found")?;
     let mut stdio = AsyncRwTransport::<RoleServer, _, _>::new_server(tokio::io::stdin(), tokio::io::stdout());
-    if let Some(http) = serve_until_opened(&mut stdio, &dir).await {
-        relay(stdio, http).await;
+    if let Some(session) = serve_until_needed(&mut stdio, &dir).await {
+        relay(stdio, session).await;
     }
     Ok(())
+}
+
+/// Our connection to Observer's endpoint, once the model has needed the app.
+struct Session<T> {
+    http: T,
+    /// The `instructions` the app sent on its `initialize` (open_observer returns their head).
+    instructions: String,
+    /// Whether the client sees Observer's full tool list (after open_observer) or the essentials.
+    full: bool,
+    /// The call that needed the app, still to be sent to it.
+    first: Option<ClientJsonRpcMessage>,
+}
+
+fn list_changed() -> ServerJsonRpcMessage {
+    to_server(json!({ "jsonrpc": "2.0", "method": "notifications/tools/list_changed" }))
+}
+
+/// What open_observer answers: the head of the app's instructions, and the news that the
+/// client's tool list changed.
+fn opened(id: &Value, instructions: &str) -> [ServerJsonRpcMessage; 2] {
+    [text(id, &quick_start(instructions), false), list_changed()]
 }
 
 fn to_client(message: Value) -> ClientJsonRpcMessage {
@@ -85,22 +160,24 @@ fn text(id: &Value, text: &str, is_error: bool) -> ServerJsonRpcMessage {
     result(id, json!({ "content": [{ "type": "text", "text": text }], "isError": is_error }))
 }
 
-/// Be Observer's MCP server ourselves until the model calls `open_observer`; then launch the
-/// app, attach to it and return the connection to relay to. `None` if the client hangs up first.
-async fn serve_until_opened(
+/// Be Observer's MCP server ourselves until the model calls one of its tools; then launch the
+/// app, attach to it and return the session to relay. `None` if the client hangs up first.
+async fn serve_until_needed(
     stdio: &mut AsyncRwTransport<RoleServer, tokio::io::Stdin, tokio::io::Stdout>,
     dir: &Path,
-) -> Option<impl Transport<RoleClient>> {
+) -> Option<Session<impl Transport<RoleClient>>> {
     let mut protocol = Value::from("2025-03-26");
-    while let Some(message) = stdio.receive().await {
-        let message = serde_json::to_value(&message).ok()?;
+    while let Some(raw) = stdio.receive().await {
+        let message = serde_json::to_value(&raw).ok()?;
         let (Some(id), Some(method)) = (message.get("id"), message["method"].as_str()) else {
             continue; // a notification (initialized, cancelled, ...) or a stray response
         };
         let reply = match method {
             "initialize" => {
                 // Speak whatever version the client does.
-                protocol = message["params"]["protocolVersion"].clone();
+                if let Some(version) = message["params"]["protocolVersion"].as_str() {
+                    protocol = Value::from(version);
+                }
                 result(id, json!({
                     "protocolVersion": protocol,
                     "capabilities": { "tools": { "listChanged": true } },
@@ -109,20 +186,25 @@ async fn serve_until_opened(
                 }))
             }
             "ping" => result(id, json!({})),
-            "tools/list" => result(id, json!({ "tools": [{
-                "name": OPEN_TOOL,
-                "description": "Open the Observer app on this machine and load its tools (create_agent, \
-                                start_agent, get_runs, ...). Call this first, before any watch task.",
-                "inputSchema": { "type": "object", "properties": {} },
-            }] })),
-            "tools/call" if message["params"]["name"] == OPEN_TOOL => {
-                match open(dir, &protocol).await {
-                    Ok((http, instructions)) => {
-                        let _ = stdio.send(text(id, &quick_start(&instructions), false)).await;
-                        let _ = stdio.send(to_server(json!({ "jsonrpc": "2.0", "method": "notifications/tools/list_changed" }))).await;
-                        return Some(http);
+            "tools/list" => result(id, json!({ "tools": essential_tools() })),
+            "tools/call" => {
+                let name = message["params"]["name"].as_str().unwrap_or_default();
+                if ![OPEN_TOOL, SCREEN_TOOL, WAIT_TOOL].contains(&name) {
+                    text(id, &format!("Unknown tool: {}. Call open_observer for Observer's other tools.", name), true)
+                } else {
+                    match open(dir, &protocol).await {
+                        Ok((http, instructions)) if name == OPEN_TOOL => {
+                            for reply in opened(id, &instructions) {
+                                let _ = stdio.send(reply).await;
+                            }
+                            return Some(Session { http, instructions, full: true, first: None });
+                        }
+                        // screen / wait_for run in the app: send it this very call.
+                        Ok((http, instructions)) => {
+                            return Some(Session { http, instructions, full: false, first: Some(raw) });
+                        }
+                        Err(e) => text(id, &e, true),
                     }
-                    Err(e) => text(id, &e, true),
                 }
             }
             _ => to_server(json!({
@@ -257,19 +339,48 @@ fn launch(dir: &Path) -> Result<(), String> {
         .map_err(|e| format!("Couldn't start Observer at {}: {}", exe.display(), e))
 }
 
+/// What we answer ourselves while relaying: `tools/list` until the client has the full tool set
+/// (the essentials), and `open_observer`, which switches it to the full set. `None`: relay it.
+fn answer_locally(message: &ClientJsonRpcMessage, instructions: &str, full: &mut bool) -> Option<Vec<ServerJsonRpcMessage>> {
+    let message = serde_json::to_value(message).ok()?;
+    let id = message.get("id")?;
+    match message["method"].as_str()? {
+        "tools/list" if !*full => Some(vec![result(id, json!({ "tools": essential_tools() }))]),
+        "tools/call" if message["params"]["name"] == OPEN_TOOL => {
+            *full = true;
+            Some(opened(id, instructions).into())
+        }
+        _ => None,
+    }
+}
+
 /// Relay MCP messages between stdio (we're the server there) and Observer's endpoint (we're
 /// the client there) until either side ends. rmcp handles both framings, sessions and headers.
-async fn relay(
+async fn relay<T: Transport<RoleClient>>(
     mut stdio: AsyncRwTransport<RoleServer, tokio::io::Stdin, tokio::io::Stdout>,
-    mut http: impl Transport<RoleClient>,
+    session: Session<T>,
 ) {
-    loop {
+    let Session { mut http, instructions, mut full, first } = session;
+    let mut pending = first; // the call that needed the app goes first
+    'relay: loop {
+        if let Some(message) = pending.take() {
+            if let Err(e) = http.send(message).await {
+                eprintln!("Observer: {}", e);
+                break;
+            }
+        }
         tokio::select! {
             message = stdio.receive() => match message {
-                Some(message) => if let Err(e) = http.send(message).await {
-                    eprintln!("Observer: {}", e);
-                    break;
-                },
+                Some(message) => {
+                    if let Some(replies) = answer_locally(&message, &instructions, &mut full) {
+                        for reply in replies {
+                            if stdio.send(reply).await.is_err() { break 'relay }
+                        }
+                    } else if let Err(e) = http.send(message).await {
+                        eprintln!("Observer: {}", e);
+                        break;
+                    }
+                }
                 None => break,
             },
             message = http.receive() => match message {

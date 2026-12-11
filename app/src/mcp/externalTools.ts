@@ -16,6 +16,7 @@ import { METHOD_USAGE, NOTIFY_METHODS } from './registry';
 import { fetchStatus, notifyRemoteLinked } from './remote';
 import { LOCAL_MODEL_CHOICES } from './localModel';
 import { waitForAgentEvents } from './externalInbox';
+import { WAIT_TOOLS } from './waitFor';
 import getMcpSystemPrompt from './systemPrompt';
 import {
   OBSERVER_SMS,
@@ -272,4 +273,4 @@ const getGuide: ToolDefinition = {
 };
 
 /** The tools only outside MCP clients get. */
-export const EXTERNAL_TOOLS: ToolDefinition[] = [askUserInfo, waitForAgents, getGuide];
+export const EXTERNAL_TOOLS: ToolDefinition[] = [askUserInfo, waitForAgents, getGuide, ...WAIT_TOOLS];
