@@ -1,8 +1,17 @@
 // contexts/AuthContext.tsx
-import { createContext, useContext, useState, useCallback, ReactNode } from 'react';
+//
+// One sign-in API (useAuth) over two implementations:
+//  - web and mobile: Auth0's SPA SDK (Auth0Provider in web/App.tsx);
+//  - desktop: the bundled `observe` CLI's sign-in (DesktopAuthProvider), shared with
+//    `observe mcp` and the terminal, so signing in once covers all three.
+import { createContext, useContext, useState, useCallback, useEffect, useMemo, useRef, ReactNode } from 'react';
 import { useAuth0 } from '@auth0/auth0-react';
-import { isMobile } from '@utils/platform';
+import { isMobile, isDesktop } from '@utils/platform';
 import { authenticate } from 'tauri-plugin-web-auth-api';
+import {
+  observeToken, observeUser, observeLogout, onSignedOut, onAuthChanged, type ObserveUser,
+} from '@utils/observeCli';
+import DeviceSignInDialog from '@components/DeviceSignInDialog';
 
 const AUTH0_AUDIENCE = 'https://api.observer-ai.com';
 const CALLBACK_SCHEME = 'observerai';
@@ -28,6 +37,27 @@ export interface AuthContextType {
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const [desktop] = useState(() => {
+    try {
+      return isDesktop();
+    } catch {
+      return false;
+    }
+  });
+  return desktop ? <DesktopAuthProvider>{children}</DesktopAuthProvider> : <Auth0AuthProvider>{children}</Auth0AuthProvider>;
+}
+
+/** Auth0 errors that mean the session is over (refresh token expired or revoked), as opposed to
+ * a network blip. */
+const SESSION_OVER = new Set(['login_required', 'invalid_grant', 'missing_refresh_token', 'consent_required', 'interaction_required']);
+
+function sessionOver(err: unknown): boolean {
+  const e = err as { error?: string; message?: string } | null;
+  if (e?.error && SESSION_OVER.has(e.error)) return true;
+  return /invalid refresh token|missing refresh token/i.test(e?.message ?? '');
+}
+
+function Auth0AuthProvider({ children }: { children: ReactNode }) {
   const [isMobileDevice] = useState<boolean>(() => {
     try {
       const mobile = isMobile();
@@ -78,15 +108,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [isMobileDevice, auth0]);
 
+  // When the session is over (e.g. the app wasn't opened for longer than the refresh token
+  // lives), Auth0's SDK keeps its cached user, so isAuthenticated stays true while every token
+  // request fails. Drop the local session instead: the app then shows "Sign in", which runs the
+  // usual Auth0 login.
+  const endLocalSession = useCallback((err: unknown) => {
+    if (!sessionOver(err) || !auth0.isAuthenticated) return;
+    console.warn('[AuthContext] Session expired, signing out locally:', err);
+    auth0.logout({ openUrl: false });
+  }, [auth0]);
+
   const getAccessToken = useCallback(async (): Promise<string | undefined> => {
     try {
       return await auth0.getAccessTokenSilently({
         authorizationParams: { audience: AUTH0_AUDIENCE },
       });
-    } catch {
+    } catch (err) {
+      endLocalSession(err);
       return undefined;
     }
-  }, [auth0]);
+  }, [auth0, endLocalSession]);
 
   const refreshSession = useCallback(async (): Promise<string | undefined> => {
     try {
@@ -99,9 +140,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return token;
     } catch (err) {
       console.error('[AuthContext] Token refresh failed:', err);
+      endLocalSession(err);
       throw err;
     }
-  }, [auth0]);
+  }, [auth0, endLocalSession]);
 
   const value: AuthContextType = {
     isAuthenticated: auth0.isAuthenticated,
@@ -114,6 +156,107 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+/** Desktop: the `observe` CLI's sign-in (app/desktop/src/observe_cli.rs). */
+function DesktopAuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<ObserveUser | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [signingIn, setSigningIn] = useState(false);
+  const signInDone = useRef<(() => void) | null>(null);
+
+  const reload = useCallback(async () => {
+    try {
+      const who = await observeUser();
+      setUser((prev) => {
+        const next = who.signed_in ? who : null;
+        return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
+      });
+    } catch (err) {
+      console.error('[AuthContext] Could not read the sign-in:', err);
+      setUser(null);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  // The sign-in is shared: a terminal or an agent can sign in or out while the app is open.
+  // Re-read it when the window comes back to the front.
+  useEffect(() => {
+    reload();
+    const offSignedOut = onSignedOut(() => setUser(null));
+    const offChanged = onAuthChanged(reload);
+    window.addEventListener('focus', reload);
+    return () => {
+      offSignedOut();
+      offChanged();
+      window.removeEventListener('focus', reload);
+    };
+  }, [reload]);
+
+  const userRef = useRef(user);
+  userRef.current = user;
+
+  const login = useCallback(() => {
+    setSigningIn(true);
+    return new Promise<void>((resolve) => {
+      signInDone.current = resolve;
+    });
+  }, []);
+
+  const finishSignIn = useCallback(async (signedIn: boolean) => {
+    setSigningIn(false);
+    if (signedIn) await reload();
+    signInDone.current?.();
+    signInDone.current = null;
+  }, [reload]);
+
+  const logout = useCallback(() => {
+    localStorage.removeItem('observer_auth_tokens');
+    observeLogout()
+      .catch((err) => console.error('[AuthContext] Sign-out failed:', err))
+      .finally(() => setUser(null));
+  }, []);
+
+  const getAccessToken = useCallback(async () => {
+    try {
+      const token = await observeToken();
+      if (token && !userRef.current) reload(); // signed in elsewhere
+      return token;
+    } catch (err) {
+      console.warn('[AuthContext] No token:', err);
+      return undefined;
+    }
+  }, [reload]);
+
+  const refreshSession = useCallback(async () => {
+    const token = await observeToken(true);
+    await reload();
+    return token;
+  }, [reload]);
+
+  // Stable between renders: consumers run effects on `user`.
+  const authUser = useMemo<AuthUser | null>(
+    () => (user ? { ...user, name: user.name ?? undefined, email: user.email ?? undefined, sub: user.sub ?? undefined } : null),
+    [user],
+  );
+
+  const value: AuthContextType = {
+    isAuthenticated: !!user,
+    isLoading,
+    user: authUser,
+    login,
+    logout,
+    getAccessToken,
+    refreshSession,
+  };
+
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+      {signingIn && <DeviceSignInDialog onDone={finishSignIn} />}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth(): AuthContextType {

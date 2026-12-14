@@ -1,10 +1,12 @@
 mod auth;
 mod config;
+mod files;
 mod install;
 mod mcp;
 mod notify;
 mod preflight;
 mod runner;
+mod setup;
 
 use clap::{Parser, Subcommand};
 use config::{Config, NotifyChannel};
@@ -48,12 +50,50 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Login to Observer AI (required for Telegram, SMS, WhatsApp, Call, Email)
-    Login,
-    /// Logout from Observer AI
+    /// Sign in to Observer AI (required for Telegram, SMS, WhatsApp, Call, Email and the cloud decision model)
+    Login {
+        /// Print JSON events (the desktop app uses this)
+        #[arg(long)]
+        json: bool,
+    },
+    /// Sign out of Observer AI
     Logout,
-    /// Show current auth status
-    Whoami,
+    /// Show who is signed in
+    Whoami {
+        /// Print JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Print a valid access token for the signed-in user, refreshing it if needed
+    Token {
+        /// Print JSON: {access_token, expires_at} or {error, message}
+        #[arg(long)]
+        json: bool,
+        /// Refresh even if the current token is still valid
+        #[arg(long)]
+        refresh: bool,
+    },
+    /// Choose how Observer decides what's on screen and get it ready (signs in and downloads the local model)
+    Setup {
+        /// Use the local decision model (OneJev, downloads 1.3 GB)
+        #[arg(long)]
+        local: bool,
+        /// Use the cloud decision model (signs in)
+        #[arg(long)]
+        cloud: bool,
+        /// Sign in too (with --local)
+        #[arg(long)]
+        login: bool,
+        /// Show the current setup
+        #[arg(long)]
+        status: bool,
+        /// Print JSON (events while setting up, or the status)
+        #[arg(long)]
+        json: bool,
+        /// Run as the background worker (internal)
+        #[arg(long, hide = true)]
+        worker: bool,
+    },
     /// Run as a stdio MCP server that drives the Observer app (e.g. `claude mcp add observer -- observe mcp`)
     Mcp,
     /// Put `observe` on your PATH and record where the Observer app is (the install scripts and the app run this)
@@ -77,9 +117,11 @@ async fn main() {
     // Handle subcommands
     if let Some(cmd) = cli.command {
         match cmd {
-            Commands::Login => {
-                if let Err(e) = auth::login().await {
-                    eprintln!("Login failed: {}", e);
+            Commands::Login { json } => {
+                if let Err(e) = auth::login(json).await {
+                    if !json {
+                        eprintln!("Login failed: {}", e);
+                    }
                     std::process::exit(1);
                 }
                 return;
@@ -91,9 +133,16 @@ async fn main() {
                 }
                 return;
             }
-            Commands::Whoami => {
-                auth::whoami();
+            Commands::Whoami { json } => {
+                auth::whoami(json);
                 return;
+            }
+            Commands::Token { json, refresh } => {
+                std::process::exit(auth::token_command(json, refresh).await);
+            }
+            Commands::Setup { local, cloud, login, status, json, worker } => {
+                let args = setup::Args { local, cloud, login, status, json, worker };
+                std::process::exit(setup::run(args).await);
             }
             Commands::Mcp => {
                 if let Err(e) = mcp::run().await {
@@ -119,6 +168,7 @@ async fn main() {
         eprintln!("       observe login");
         eprintln!("       observe logout");
         eprintln!("       observe whoami");
+        eprintln!("       observe setup");
         eprintln!("       observe mcp");
         eprintln!("       observe install");
         eprintln!();

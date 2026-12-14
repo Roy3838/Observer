@@ -6,6 +6,7 @@ mod commands;
 mod controls;
 mod install_cli;
 mod mcp_server;
+mod observe_cli;
 mod notifications;
 mod overlay;
 mod shortcuts;
@@ -1378,6 +1379,7 @@ pub fn run() {
                 },
             );
             app.manage(mcp_link.clone());
+            app.manage(observe_cli::ObserveProcesses::default());
             app.manage(UnifiedShortcutState {
                 config: Mutex::new(loaded_config),
                 registered_shortcuts: Mutex::new(Vec::new()),
@@ -1592,6 +1594,15 @@ pub fn run() {
         .plugin(tauri_plugin_os::init())
         .invoke_handler(tauri::generate_handler![
             get_server_url,
+            // Sign-in and setup, shared with the observe CLI
+            observe_cli::observe_auth_token,
+            observe_cli::observe_auth_user,
+            observe_cli::observe_auth_logout,
+            observe_cli::observe_auth_login,
+            observe_cli::observe_setup_status,
+            observe_cli::observe_setup_run,
+            observe_cli::observe_cancel,
+            observe_cli::launched_for_mcp,
             mcp_server::mcp_attach,
             mcp_server::mcp_reply,
             mcp_server::get_mcp_enabled,

@@ -14,6 +14,10 @@
 // start_agent, ...), so the agent passes the same ontology checks as one a model writes itself.
 // cli/src/mcp.rs shows these two tools (plus open_observer) until the client asks for the rest;
 // keep their descriptions in step with the ones there.
+//
+// The decision model is the one `observe setup` chose (cli/src/setup.rs): OneJev on this
+// computer, or clef-flash in the cloud (which needs the sign-in). wait_for never starts the
+// 1.3 GB download itself; setup does, and wait_for says so while it runs.
 
 import type { ToolContext, ToolDefinition, ToolResult } from './types';
 import { callTool } from './core';
@@ -27,8 +31,10 @@ import { preProcess } from '@utils/pre-processor';
 import { tauriStreamCapture } from '@utils/tauriStreamCapture';
 import { imageDataUrl } from '@utils/imageDataUrl';
 import { isDesktop } from '@utils/platform';
+import { setupStatus, formatBytes, type SetupStatus } from '@utils/observeCli';
+import { downloadLocalModel } from './localModel';
 
-const MODEL = 'clef-flash';
+const CLOUD_MODEL = 'clef-flash';
 const LOOP_SECONDS = 10;
 const DEFAULT_WAIT_SECONDS = 900;
 const MAX_WAIT_SECONDS = 24 * 60 * 60;
@@ -92,19 +98,82 @@ async function fired(agentId: string, note: string, ctx: ToolContext): Promise<T
  * Ask the decision model the question once, on the frame the agent would get. Returns P(yes) and
  * that frame. The crop is already set on `agentId`, which need not exist yet.
  */
-async function baseline(agentId: string, prompt: string, ctx: ToolContext): Promise<{ noul: number; frame: string } | { error: string }> {
+async function baseline(agentId: string, prompt: string, model: string, ctx: ToolContext): Promise<{ noul: number; frame: string } | { error: string }> {
   const pre = await preProcess(agentId, prompt);
   const frame = pre.images?.[0];
   if (!frame) return { error: 'No frame from the screen stream yet. Call wait_for again.' };
   const token = await ctx.getToken?.().catch(() => undefined);
-  const { decision } = await ModelManager.getInstance().sendPrompt(MODEL, pre, token);
+  const { decision } = await ModelManager.getInstance().sendPrompt(model, pre, token);
   const noul = (decision as { noul?: unknown } | null | undefined)?.noul;
-  if (typeof noul !== 'number') return { error: `${MODEL} gave no yes/no answer. Rephrase the question as one yes/no question.` };
+  if (typeof noul !== 'number') return { error: `${model} gave no yes/no answer. Rephrase the question as one yes/no question.` };
   return { noul, frame: imageDataUrl(frame) };
 }
 
+/** What setup_required tells the client: the three setups, to ask the user about. */
+function setupRequired(status: SetupStatus): ToolResult {
+  return { data: { setup_required: true, reason: status.reason, ...status.setup_required } };
+}
+
+/**
+ * The decision model to watch with, ready to use: OneJev loaded on this computer, or clef-flash
+ * with a sign-in. Anything else is an answer for the client (setup needed, still downloading).
+ */
+async function decisionModel(ctx: ToolContext): Promise<{ model: string } | { answer: ToolResult }> {
+  let status: SetupStatus;
+  try {
+    status = await setupStatus();
+  } catch (err) {
+    return { answer: { error: `Couldn't read Observer's setup: ${err}` } };
+  }
+  if (status.needs_setup) return { answer: setupRequired(status) };
+
+  if (status.decision_model === 'cloud') {
+    if (status.login.state === 'pending') {
+      return {
+        answer: {
+          data: {
+            signing_in: true,
+            sign_in: status.login.url,
+            code: status.login.code,
+            say: 'Observer is waiting for the user to sign in (the cloud decision model needs it). Show them the link and code, then call wait_for again.',
+          },
+        },
+      };
+    }
+    const token = await ctx.getToken?.().catch(() => undefined);
+    if (!token) {
+      // The sign-in expired since setup: same as signed out.
+      const again = await setupStatus().catch(() => status);
+      return { answer: again.needs_setup ? setupRequired(again) : { error: 'Observer is signed out. Sign in from the Observer app, or run `observe login`.' } };
+    }
+    return { model: CLOUD_MODEL };
+  }
+
+  const { onejev } = status;
+  if (!onejev.ready) {
+    const progress = onejev.total ? ` (${formatBytes(onejev.bytes)} of ${formatBytes(onejev.total)})` : '';
+    return {
+      answer: {
+        data: {
+          downloading: true,
+          bytes: onejev.bytes,
+          total: onejev.total,
+          say: `OneJev, the local decision model, is still downloading${progress}. Call wait_for again in a minute.`,
+        },
+      },
+    };
+  }
+  try {
+    // On disk already: this pairs its vision file and loads it (no download).
+    const loaded = await downloadLocalModel('onejev');
+    return { model: loaded.model_name };
+  } catch (err) {
+    return { answer: { error: `Couldn't load OneJev: ${err instanceof Error ? err.message : err}` } };
+  }
+}
+
 /** Create and start the watch agent; on any failure nothing is left behind. */
-async function arm(agentId: string, question: string, box: number[] | undefined, ctx: ToolContext): Promise<ToolResult & { now?: 'yes' | 'no' }> {
+async function arm(agentId: string, question: string, box: number[] | undefined, model: string, ctx: ToolContext): Promise<ToolResult & { now?: 'yes' | 'no' }> {
   const captured = await captureMainDisplay(ctx);
   if (captured.error) return captured;
 
@@ -114,7 +183,7 @@ async function arm(agentId: string, question: string, box: number[] | undefined,
     : await callTool('set_screen_crop', { agent_id: agentId, clear: true }, ctx);
   if (crop.error) return { error: `${crop.error} ${BOX_HELP}` };
 
-  const base = await baseline(agentId, prompt, ctx);
+  const base = await baseline(agentId, prompt, model, ctx);
   if ('error' in base) return { error: base.error };
   if (base.noul >= 0.25 && base.noul <= 0.75) {
     await callTool('set_screen_crop', { agent_id: agentId, clear: true }, ctx);
@@ -134,7 +203,7 @@ async function arm(agentId: string, question: string, box: number[] | undefined,
     id: agentId,
     name: `Wait: ${question.slice(0, 40)}`,
     description: 'Made by wait_for; deleted once it fires.',
-    model_name: MODEL,
+    model_name: model,
     loop_interval_seconds: LOOP_SECONDS,
     system_prompt: prompt,
     code: `if (${noulTrigger(now)}) {\n  await mcp(${JSON.stringify(note)});\n  await stopAgent();\n}`,
@@ -174,7 +243,7 @@ const screen: ToolDefinition = {
 
 const waitFor: ToolDefinition = {
   name: 'wait_for',
-  description: "Wait until something on the main display changes, without spending your tokens. Observer asks a small vision decision model `question` about the screen (or the box_2d region of it) every 10 seconds, and returns when the answer changes from what it is now. Ask about something visible now (\"Is the upload progress bar on screen?\", \"Is the build still running?\"). Returns {fired} with the region's last frame; {unclear} with the frame when the answer isn't clearly yes or no right now (fix the question or the box); or {timed_out}, when the watch keeps running: call wait_for again with the same question and box_2d to keep waiting.",
+  description: "Wait until something on the main display changes, without spending your tokens. Observer asks a small vision decision model `question` about the screen (or the box_2d region of it) every 10 seconds, and returns when the answer changes from what it is now. Ask about something visible now (\"Is the upload progress bar on screen?\", \"Is the build still running?\"). Returns {fired} with the region's last frame; {unclear} with the frame when the answer isn't clearly yes or no right now (fix the question or the box); {timed_out}, when the watch keeps running: call wait_for again with the same question and box_2d to keep waiting; {setup_required} with three setups to offer the user when Observer has no decision model yet; or {downloading} while its local model downloads.",
   parameters: {
     type: 'object',
     properties: {
@@ -211,7 +280,9 @@ const waitFor: ToolDefinition = {
     if (existing && message) return fired(agentId, message.text, ctx);
     if (existing && !isAgentLoopRunning(agentId)) await discard(agentId, ctx); // stopped without firing: start over
     if (!existing || !isAgentLoopRunning(agentId)) {
-      const armed = await arm(agentId, question, box, ctx);
+      const chosen = await decisionModel(ctx);
+      if ('answer' in chosen) return chosen.answer;
+      const armed = await arm(agentId, question, box, chosen.model, ctx);
       if (armed.error || armed.data) return armed;
     }
 

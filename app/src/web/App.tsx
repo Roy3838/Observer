@@ -2,7 +2,7 @@ import { datadogRum } from '@datadog/browser-rum';
 import { reactPlugin } from '@datadog/browser-rum-react';
 import { Analytics } from '@utils/analytics';
 import { ModelManager } from '@utils/ModelManager';
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Auth0Provider } from '@auth0/auth0-react';
 import { platform as getPlatform } from '@tauri-apps/plugin-os';
 import { BrowserRouter, Routes, Route, useSearchParams } from 'react-router-dom';
@@ -46,6 +46,8 @@ import AppHeader from '@components/AppHeader';
 import AgentCard from '@components/AgentCard/AgentCard';
 import EditAgentModal from '@components/EditAgent/EditAgentModal';
 import StartupDialogs from '@components/StartupDialogs';
+import SetupDialog from '@components/SetupDialog';
+import { setupStatus, launchedForMcp, type SetupStatus } from '@utils/observeCli';
 import GlobalLogsViewer from '@components/GlobalLogsViewer';
 import MemoryManager from '@components/MemoryManager';
 import ErrorDisplay from '@components/ErrorDisplay';
@@ -118,6 +120,8 @@ function AppContent() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isCreateMode, setIsCreateMode] = useState(false);
   const [showStartupDialog, setShowStartupDialog] = useState(false);
+  // Desktop: the first-launch setup (sign-in and decision model), shared with `observe setup`.
+  const [setupDialogStatus, setSetupDialogStatus] = useState<SetupStatus | null>(null);
   const [showGlobalLogs, setShowGlobalLogs] = useState(false);
   const [isMemoryManagerOpen, setIsMemoryManagerOpen] = useState(false);
   const [memoryAgentId, setMemoryAgentId] = useState<string | null>(null);
@@ -692,6 +696,8 @@ function AppContent() {
     }
   };
 
+  const setupCheckedRef = useRef(false);
+
   const handleDismissStartupDialog = () => {
     setShowStartupDialog(false);
   };
@@ -952,7 +958,18 @@ function AppContent() {
         Logger.info('AUTH', 'Auto-enabling ObServer for authenticated user');
         setIsUsingObServer(true);
       }
-      if (!isAuthenticated) {
+      if (isDesktop()) {
+        // Desktop asks the setup question instead, once per launch, unless an agent launched the
+        // app (it asks through setup_observer) or Observer is already set up.
+        if (!setupCheckedRef.current) {
+          setupCheckedRef.current = true;
+          Promise.all([setupStatus(), launchedForMcp()])
+            .then(([status, forMcp]) => {
+              if (status.needs_setup && !forMcp) setSetupDialogStatus(status);
+            })
+            .catch((err) => Logger.warn('APP', `Couldn't read the setup status: ${err}`));
+        }
+      } else if (!isAuthenticated) {
         const localOnboardingComplete = localStorage.getItem('observer_onboarding_complete_local');
         if (!localOnboardingComplete && !ModelManager.getInstance().hasUserServer()) {
           setShowStartupDialog(true);
@@ -1511,6 +1528,10 @@ function AppContent() {
         />
       )}
 
+      {setupDialogStatus && (
+        <SetupDialog status={setupDialogStatus} onClose={() => setSetupDialogStatus(null)} />
+      )}
+
       {showStartupDialog && (
         <StartupDialogs
           onDismiss={handleDismissStartupDialog}
@@ -1603,6 +1624,23 @@ export function App() {
     );
   }
 
+  const routes = (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/upgrade-success" element={<UpgradeSuccessPage />} />
+          <Route path="/join" element={<JoinOrgPage />} />
+          <Route path="/team" element={<TeamPage />} />
+          <Route path="/marketplace/:agentId" element={<AgentShareLandingPage />} />
+          <Route path="/*" element={<AppContent />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+
+  // Desktop signs in through the bundled `observe` CLI (AuthContext's DesktopAuthProvider).
+  if (isDesktop()) return routes;
+
   return (
     <Auth0Provider
       domain="auth.observer-ai.com"
@@ -1614,7 +1652,9 @@ export function App() {
       }}
       cacheLocation="localstorage"
       useRefreshTokens={true}
-      useRefreshTokensFallback={true}
+      // The iframe fallback can't work in the mobile app's webview: it only delays the failure
+      // (AuthContext then signs out locally, so the user can sign in again).
+      useRefreshTokensFallback={!isMobile()}
       onRedirectCallback={(appState) => {
         window.history.replaceState(
           {},
@@ -1623,17 +1663,7 @@ export function App() {
         );
       }}
     >
-      <AuthProvider>
-        <BrowserRouter>
-          <Routes>
-            <Route path="/upgrade-success" element={<UpgradeSuccessPage />} />
-            <Route path="/join" element={<JoinOrgPage />} />
-            <Route path="/team" element={<TeamPage />} />
-            <Route path="/marketplace/:agentId" element={<AgentShareLandingPage />} />
-            <Route path="/*" element={<AppContent />} />
-          </Routes>
-        </BrowserRouter>
-      </AuthProvider>
+      {routes}
     </Auth0Provider>
   );
 }

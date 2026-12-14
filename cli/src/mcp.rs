@@ -17,6 +17,11 @@
 //! Which list the client sees lives only here, for this session: Observer itself is either
 //! open or not.
 //!
+//! While Observer isn't set up (no decision model chosen or usable, src/setup.rs), the
+//! essentials also list `setup_observer`, and `wait_for` answers with the three setups to offer
+//! the user instead of launching the app. `setup_observer` starts the setup engine in the
+//! background and returns the sign-in link and code at once; the tool goes away after.
+//!
 //! stdout carries the protocol, so everything else goes to stderr, and the launched app never
 //! inherits it.
 
@@ -52,10 +57,41 @@ conditions, managing the user's agents), call `open_observer` to load Observer's
 const OPEN_TOOL: &str = "open_observer";
 const SCREEN_TOOL: &str = "screen";
 const WAIT_TOOL: &str = "wait_for";
+const SETUP_TOOL: &str = "setup_observer";
 
-/// The tools the client sees until it calls `open_observer`. `screen` and `wait_for` run in the
-/// app (app/src/mcp/waitFor.ts): keep these descriptions in step with the ones there.
+/// The tools the client sees until it calls `open_observer`: `setup_observer` too while Observer
+/// isn't set up. `screen` and `wait_for` run in the app (app/src/mcp/waitFor.ts): keep these
+/// descriptions in step with the ones there.
 fn essential_tools() -> Value {
+    let mut tools = base_tools();
+    if crate::setup::status().needs_setup() {
+        if let Some(list) = tools.as_array_mut() {
+            list.push(setup_tool());
+        }
+    }
+    tools
+}
+
+fn setup_tool() -> Value {
+    json!({
+        "name": SETUP_TOOL,
+        "description": "Set up how Observer decides what's on screen. Listed only while Observer isn't set up; \
+                        wait_for says when. Ask the user first which setup they want: 1 = sign in + local \
+                        decision model (recommended; downloads OneJev, 1.3 GB), 2 = sign in, cloud decision \
+                        model, 3 = local decision model, no sign-in. Signing in unlocks email, Telegram, SMS, \
+                        WhatsApp and voice-call notifications. Returns at once: a sign-in link and code to show \
+                        the user (1 and 2), while the download runs in the background.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "choice": { "type": "integer", "enum": [1, 2, 3], "description": "The setup the user picked." },
+            },
+            "required": ["choice"],
+        },
+    })
+}
+
+fn base_tools() -> Value {
     json!([
         {
             "name": SCREEN_TOOL,
@@ -72,8 +108,10 @@ fn essential_tools() -> Value {
                             what it is now. Ask about something visible now (\"Is the upload progress bar on \
                             screen?\", \"Is the build still running?\"). Returns {fired} with the region's last \
                             frame; {unclear} with the frame when the answer isn't clearly yes or no right now \
-                            (fix the question or the box); or {timed_out}, when the watch keeps running: call \
-                            wait_for again with the same question and box_2d to keep waiting.",
+                            (fix the question or the box); {timed_out}, when the watch keeps running: call \
+                            wait_for again with the same question and box_2d to keep waiting; {setup_required} \
+                            with three setups to offer the user when Observer has no decision model yet; or \
+                            {downloading} while its local model downloads.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -187,6 +225,14 @@ async fn serve_until_needed(
             }
             "ping" => result(id, json!({})),
             "tools/list" => result(id, json!({ "tools": essential_tools() })),
+            "tools/call" if setup_answers(&message) => {
+                for reply in answer_setup(id, &message).await {
+                    if stdio.send(reply).await.is_err() {
+                        return None;
+                    }
+                }
+                continue;
+            }
             "tools/call" => {
                 let name = message["params"]["name"].as_str().unwrap_or_default();
                 if ![OPEN_TOOL, SCREEN_TOOL, WAIT_TOOL].contains(&name) {
@@ -339,13 +385,45 @@ fn launch(dir: &Path) -> Result<(), String> {
         .map_err(|e| format!("Couldn't start Observer at {}: {}", exe.display(), e))
 }
 
+/// Whether we answer this call ourselves because of setup: `setup_observer`, or `wait_for` while
+/// Observer isn't set up (no need to launch the app to say so).
+fn setup_answers(message: &Value) -> bool {
+    let name = message["params"]["name"].as_str().unwrap_or_default();
+    name == SETUP_TOOL || (name == WAIT_TOOL && crate::setup::status().needs_setup())
+}
+
+async fn answer_setup(id: &Value, message: &Value) -> Vec<ServerJsonRpcMessage> {
+    if message["params"]["name"] == WAIT_TOOL {
+        let status = crate::setup::status();
+        let mut answer = status.to_json()["setup_required"].clone();
+        answer["setup_required"] = json!(true);
+        answer["reason"] = json!(status.reason);
+        return vec![text(id, &pretty(&answer), false)];
+    }
+    let choice = &message["params"]["arguments"]["choice"];
+    let number = choice.as_u64().or_else(|| choice.as_str().and_then(|s| s.trim().parse().ok()));
+    let Some(choice) = number.and_then(crate::setup::Choice::from_number) else {
+        return vec![text(id, "choice must be 1, 2 or 3: ask the user which setup they want.", true)];
+    };
+    let started = crate::setup::start_background(choice).await;
+    let failed = !started["error"].is_null();
+    // The tool list changes: setup_observer goes once Observer is set up.
+    vec![text(id, &pretty(&started), failed), list_changed()]
+}
+
+fn pretty(value: &Value) -> String {
+    serde_json::to_string_pretty(value).unwrap_or_default()
+}
+
 /// What we answer ourselves while relaying: `tools/list` until the client has the full tool set
-/// (the essentials), and `open_observer`, which switches it to the full set. `None`: relay it.
-fn answer_locally(message: &ClientJsonRpcMessage, instructions: &str, full: &mut bool) -> Option<Vec<ServerJsonRpcMessage>> {
+/// (the essentials), `open_observer`, which switches it to the full set, and setup. `None`:
+/// relay it.
+async fn answer_locally(message: &ClientJsonRpcMessage, instructions: &str, full: &mut bool) -> Option<Vec<ServerJsonRpcMessage>> {
     let message = serde_json::to_value(message).ok()?;
     let id = message.get("id")?;
     match message["method"].as_str()? {
         "tools/list" if !*full => Some(vec![result(id, json!({ "tools": essential_tools() }))]),
+        "tools/call" if setup_answers(&message) => Some(answer_setup(id, &message).await),
         "tools/call" if message["params"]["name"] == OPEN_TOOL => {
             *full = true;
             Some(opened(id, instructions).into())
@@ -372,7 +450,7 @@ async fn relay<T: Transport<RoleClient>>(
         tokio::select! {
             message = stdio.receive() => match message {
                 Some(message) => {
-                    if let Some(replies) = answer_locally(&message, &instructions, &mut full) {
+                    if let Some(replies) = answer_locally(&message, &instructions, &mut full).await {
                         for reply in replies {
                             if stdio.send(reply).await.is_err() { break 'relay }
                         }
