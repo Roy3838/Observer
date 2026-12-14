@@ -1,5 +1,6 @@
 mod auth;
 mod config;
+mod install;
 mod mcp;
 mod notify;
 mod preflight;
@@ -55,6 +56,18 @@ enum Commands {
     Whoami,
     /// Run as a stdio MCP server that drives the Observer app (e.g. `claude mcp add observer -- observe mcp`)
     Mcp,
+    /// Put `observe` on your PATH and record where the Observer app is (the install scripts and the app run this)
+    Install {
+        /// Print nothing on success
+        #[arg(long)]
+        quiet: bool,
+        /// Where the Observer app is (default: the `observer` binary next to this `observe`)
+        #[arg(long, value_name = "PATH", conflicts_with = "no_app_path")]
+        app_path: Option<std::path::PathBuf>,
+        /// Don't record where the app is
+        #[arg(long)]
+        no_app_path: bool,
+    },
 }
 
 #[tokio::main]
@@ -89,6 +102,14 @@ async fn main() {
                 }
                 return;
             }
+            Commands::Install { quiet, app_path, no_app_path } => {
+                let opts = install::Options { quiet, app_path, no_app_path };
+                if let Err(e) = install::run(opts) {
+                    eprintln!("observe install failed: {}", e);
+                    std::process::exit(1);
+                }
+                return;
+            }
         }
     }
 
@@ -99,6 +120,7 @@ async fn main() {
         eprintln!("       observe logout");
         eprintln!("       observe whoami");
         eprintln!("       observe mcp");
+        eprintln!("       observe install");
         eprintln!();
         eprintln!("Options:");
         eprintln!("       --discord     Configure Discord webhook");

@@ -1,136 +1,58 @@
-use std::path::PathBuf;
+use std::process::Command;
 
-/// Install or update the `observe` CLI bundled with this app. `app_version` is the release
-/// version (tauri.conf.json, what the updater installs): the CLI ships inside every release, so a
-/// new release reinstalls it on its first launch.
-pub fn try_install_cli(app_version: &str) {
-    #[cfg(not(debug_assertions))]
-    if let Err(e) = record_app_path() {
-        log::warn!("Couldn't record the app path for `observe mcp` (non-fatal): {}", e);
-    }
-    if let Err(e) = install_cli_inner(app_version) {
+/// Install or update the `observe` CLI bundled with this app by running the sidecar's
+/// `observe install` (cli/src/install.rs), the same command the install scripts run. It copies
+/// itself onto the PATH when the bundled build differs from the installed one, so a new release
+/// refreshes the CLI on its first launch, and records where this app is for `observe mcp`.
+pub fn try_install_cli() {
+    if let Err(e) = install_cli() {
         log::warn!("observe CLI install skipped (non-fatal): {}", e);
     }
 }
 
-/// Where `observe mcp` finds this app to launch it in MCP mode: <config_dir>/observe/app-path.
-/// Release builds only, so a dev build never becomes what Claude Code launches.
-#[cfg(not(debug_assertions))]
-fn record_app_path() -> Result<(), Box<dyn std::error::Error>> {
-    let exe = std::env::current_exe()?;
-    let dir = dirs::config_dir().ok_or("no config directory")?.join("observe");
-    std::fs::create_dir_all(&dir)?;
-    std::fs::write(dir.join("app-path"), exe.to_string_lossy().as_bytes())?;
-    Ok(())
-}
-
-fn install_cli_inner(app_version: &str) -> Result<(), Box<dyn std::error::Error>> {
-    let bundled = bundled_binary_path()?;
-
-    if !bundled.exists() {
-        log::info!("observe sidecar not found at {:?}, skipping", bundled);
-        return Ok(());
-    }
-
-    let (install_dir, bin_name) = install_destination()?;
-    let dest = install_dir.join(&bin_name);
-    let version_file = install_dir.join(".observe-version");
-
-    // Check if already up to date
-    if dest.exists() {
-        if let Ok(installed) = std::fs::read_to_string(&version_file) {
-            if installed.trim() == app_version {
-                log::info!("observe CLI is up to date ({})", app_version);
-                return Ok(());
-            }
-            log::info!(
-                "Updating observe CLI: {} -> {}",
-                installed.trim(),
-                app_version
-            );
-        }
-    } else {
-        log::info!(
-            "Installing observe CLI {} to {:?}",
-            app_version,
-            dest
-        );
-    }
-
-    std::fs::create_dir_all(&install_dir)?;
-    std::fs::copy(&bundled, &dest)?;
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o755))?;
-    }
-
-    std::fs::write(&version_file, app_version)?;
-
-    #[cfg(target_os = "windows")]
-    add_to_windows_path(&install_dir)?;
-
-    log::info!("observe CLI installed to {:?}", dest);
-    Ok(())
-}
-
-fn bundled_binary_path() -> Result<PathBuf, Box<dyn std::error::Error>> {
-    let exe_dir = std::env::current_exe()?
+fn install_cli() -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    // Tauri bundles the sidecar next to the main binary, without the target triple suffix
+    let observe = exe
         .parent()
         .ok_or("could not get exe directory")?
-        .to_path_buf();
-
-    // Tauri bundles the sidecar without the target triple suffix in the final app
-    #[cfg(target_os = "windows")]
-    let name = "observe.exe";
-    #[cfg(not(target_os = "windows"))]
-    let name = "observe";
-
-    Ok(exe_dir.join(name))
-}
-
-fn install_destination() -> Result<(PathBuf, String), Box<dyn std::error::Error>> {
-    #[cfg(target_os = "windows")]
-    {
-        let local_app_data = std::env::var("LOCALAPPDATA")
-            .map_err(|_| "LOCALAPPDATA not set")?;
-        let dir = PathBuf::from(local_app_data)
-            .join("Programs")
-            .join("Observer");
-        Ok((dir, "observe.exe".to_string()))
-    }
-
-    #[cfg(not(target_os = "windows"))]
-    {
-        let home = dirs::home_dir().ok_or("could not determine home directory")?;
-        Ok((home.join(".local").join("bin"), "observe".to_string()))
-    }
-}
-
-#[cfg(target_os = "windows")]
-fn add_to_windows_path(install_dir: &PathBuf) -> Result<(), Box<dyn std::error::Error>> {
-    use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_WRITE};
-    use winreg::RegKey;
-
-    let install_str = install_dir.to_string_lossy().to_string();
-    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let env_key = hkcu.open_subkey_with_flags("Environment", KEY_READ | KEY_WRITE)?;
-
-    let current_path: String = env_key.get_value("PATH").unwrap_or_default();
-
-    if current_path.split(';').any(|p| p.trim() == install_str) {
-        log::info!("observe CLI dir already in Windows PATH");
+        .join(if cfg!(windows) { "observe.exe" } else { "observe" });
+    if !observe.exists() {
+        log::info!("observe sidecar not found at {:?}, skipping", observe);
         return Ok(());
     }
 
-    let new_path = if current_path.is_empty() {
-        install_str
-    } else {
-        format!("{};{}", current_path, install_str)
-    };
+    let mut command = Command::new(&observe);
+    command.args(["install", "--quiet"]);
+    // Release builds only, so a dev build never becomes what `observe mcp` launches.
+    #[cfg(not(debug_assertions))]
+    command.arg("--app-path").arg(app_path(exe));
+    #[cfg(debug_assertions)]
+    command.arg("--no-app-path");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
 
-    env_key.set_value("PATH", &new_path)?;
-    log::info!("Added {:?} to Windows user PATH", install_dir);
+    let output = command
+        .output()
+        .map_err(|e| format!("couldn't run {:?}: {}", observe, e))?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+    }
+    log::info!("observe CLI is installed and up to date");
     Ok(())
+}
+
+/// What `observe mcp` should launch. An AppImage runs from a temporary mount that disappears when
+/// the app exits, so there the runtime's APPIMAGE variable (the .AppImage file) is the app.
+#[cfg(not(debug_assertions))]
+fn app_path(exe: std::path::PathBuf) -> std::path::PathBuf {
+    #[cfg(target_os = "linux")]
+    if let Some(appimage) = std::env::var_os("APPIMAGE") {
+        return appimage.into();
+    }
+    exe
 }

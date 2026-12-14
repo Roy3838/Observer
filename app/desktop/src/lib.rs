@@ -1575,10 +1575,7 @@ pub fn run() {
             }
 
             // Silently install/update the bundled observe CLI in the background
-            let app_version = app.package_info().version.to_string();
-            std::thread::spawn(move || {
-                install_cli::try_install_cli(&app_version);
-            });
+            std::thread::spawn(install_cli::try_install_cli);
 
             Ok(())
         })

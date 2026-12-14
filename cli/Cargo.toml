@@ -22,3 +22,8 @@ rmcp = { version = "3.12", default-features = false, features = ["client", "serv
 [[bin]]
 name = "observe"
 path = "src/main.rs"
+
+# `observe install` (src/install.rs) adds its folder to the user's PATH
+[target.'cfg(windows)'.dependencies]
+winreg = "0.52"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
