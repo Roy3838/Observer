@@ -7,6 +7,9 @@ import Tauri
     private var pickerWindow: UIWindow?
     private let appGroupID = "group.com.observer.ai"
 
+    /// Runs starts and stops one at a time, so a start never sees a broadcast that's still ending
+    private let captureQueue = DispatchQueue(label: "com.observer.ai.screen-capture")
+
     override init() {
         super.init()
     }
@@ -65,9 +68,37 @@ import Tauri
         }
     }
 
+    /// Whether our broadcast extension is live: it holds this lock while broadcasting.
+    private func isBroadcasting() -> Bool {
+        // File name must match BroadcastLock in SampleHandler.swift
+        guard let path = getAppGroupURL()?.appendingPathComponent("broadcast.lock").path else { return false }
+        let fd = open(path, O_RDONLY)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        return flock(fd, LOCK_SH | LOCK_NB) != 0 && errno == EWOULDBLOCK
+    }
+
+    /// Make sure a broadcast is running: shows the system picker unless one already is.
     @objc public func startCapture(_ invoke: Invoke) throws {
+        captureQueue.async { [weak self] in
+            guard let self = self else { return }
+            if self.isBroadcasting() {
+                invoke.resolve(true)
+            } else {
+                self.showPicker(invoke)
+            }
+        }
+    }
+
+    private func showPicker(_ invoke: Invoke) {
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
+
+            // Video and audio start separately, so the picker may already be up
+            if self.pickerWindow?.isHidden == false {
+                invoke.resolve(true)
+                return
+            }
 
             let picker = RPSystemBroadcastPickerView(frame: CGRect(x: 0, y: 0, width: 60, height: 60))
             picker.preferredExtension = "com.observer.ai.broadcast"
@@ -101,11 +132,36 @@ import Tauri
         }
     }
 
+    /// End the broadcast (video and audio), resolving once the extension has let go (or after 2s).
     @objc public func stopCapture(_ invoke: Invoke) throws {
         DispatchQueue.main.async { [weak self] in
             self?.pickerWindow?.isHidden = true
             self?.pickerWindow = nil
             self?.broadcastPicker = nil
+        }
+
+        captureQueue.async { [weak self] in
+            guard let self = self, self.isBroadcasting() else {
+                invoke.resolve()
+                return
+            }
+
+            // Name must match SampleHandler
+            CFNotificationCenterPostNotification(
+                CFNotificationCenterGetDarwinNotifyCenter(),
+                CFNotificationName("com.observer.ai.broadcast.stop" as CFString),
+                nil, nil, true
+            )
+
+            let deadline = Date().addingTimeInterval(2)
+            while self.isBroadcasting() {
+                if Date() > deadline {
+                    // Still resolve: the page has its own cleanup to do after this
+                    NSLog("ScreenCapture: broadcast did not stop within 2s")
+                    break
+                }
+                usleep(50_000)
+            }
             invoke.resolve()
         }
     }

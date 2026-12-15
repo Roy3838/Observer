@@ -64,11 +64,40 @@ class DebugLog {
     }
 }
 
+/// Held for as long as we're broadcasting, so the app can tell (ScreenCapturePlugin.isBroadcasting).
+/// A file lock rather than a flag: the kernel drops it even if iOS kills this extension.
+class BroadcastLock {
+    static let shared = BroadcastLock()
+
+    private var fd: Int32 = -1
+
+    func acquire() {
+        guard fd < 0, let container = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: "group.com.observer.ai"
+        ) else { return }
+
+        // File name must match ScreenCapturePlugin
+        fd = open(container.appendingPathComponent("broadcast.lock").path, O_CREAT | O_RDWR, 0o644)
+        if fd < 0 || flock(fd, LOCK_EX) != 0 {
+            DebugLog.shared.log("BroadcastLock: failed with errno \(errno)")
+        }
+    }
+
+    func release() {
+        guard fd >= 0 else { return }
+        close(fd)
+        fd = -1
+    }
+}
+
 @objc(SampleHandler)
 class SampleHandler: RPBroadcastSampleHandler {
 
     private var audioRingInitialized = false
     private var videoFrameInitialized = false
+
+    /// Posted by the app's stopCapture (must match ScreenCapturePlugin)
+    private let stopNotification = "com.observer.ai.broadcast.stop" as CFString
 
     override init() {
         super.init()
@@ -83,6 +112,9 @@ class SampleHandler: RPBroadcastSampleHandler {
     override func broadcastStarted(withSetupInfo setupInfo: [String : NSObject]?) {
         DebugLog.shared.log("Broadcast started")
         DebugLog.shared.log("Setup info: \(String(describing: setupInfo))")
+
+        BroadcastLock.shared.acquire()
+        observeStopRequests()
 
         // Initialize video frame buffer for shared memory video
         videoFrameInitialized = VideoFrameBuffer.shared.initialize()
@@ -99,6 +131,37 @@ class SampleHandler: RPBroadcastSampleHandler {
         } else {
             DebugLog.shared.log("AudioRingBuffer failed to initialize")
         }
+    }
+
+    private func observeStopRequests() {
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            Unmanaged.passUnretained(self).toOpaque(),
+            { _, observer, _, _, _ in
+                guard let observer = observer else { return }
+                Unmanaged<SampleHandler>.fromOpaque(observer).takeUnretainedValue().stopBroadcast()
+            },
+            stopNotification,
+            nil,
+            .deliverImmediately
+        )
+    }
+
+    private func stopObservingStopRequests() {
+        CFNotificationCenterRemoveEveryObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            Unmanaged.passUnretained(self).toOpaque()
+        )
+    }
+
+    /// End the broadcast because the app asked to.
+    private func stopBroadcast() {
+        DebugLog.shared.log("Stop requested by app")
+        stopObservingStopRequests()
+        // A real error makes iOS show an alert; nil ends quietly. Swift's signature doesn't allow
+        // nil, so go through the selector.
+        perform(#selector(RPBroadcastSampleHandler.finishBroadcastWithError(_:)), with: nil)
+        BroadcastLock.shared.release()
     }
 
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer, with sampleBufferType: RPSampleBufferType) {
@@ -339,6 +402,8 @@ class SampleHandler: RPBroadcastSampleHandler {
 
     override func broadcastFinished() {
         DebugLog.shared.log("Broadcast finished")
+        stopObservingStopRequests()
+        BroadcastLock.shared.release()
 
         // Cleanup video frame buffer
         if videoFrameInitialized {
