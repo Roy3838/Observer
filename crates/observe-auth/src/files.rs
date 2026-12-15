@@ -1,20 +1,26 @@
-//! Small file helpers shared by sign-in and setup: atomic writes, and a lock file that works
+//! Small file helpers for sign-in and the CLI's setup: atomic writes, and a lock file that works
 //! across processes on every platform without OS file locks.
 
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 /// Write `bytes` to `path` through a temporary file and a rename, so a reader in another process
-/// sees the old file or the new one, never half of one.
+/// sees the old file or the new one, never half of one. Only the user can read it.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
     let tmp = path.with_file_name(format!(".{}.{}.tmp", name, std::process::id()));
-    fs::write(&tmp, bytes)?;
+    // A leftover of a process that died would keep its old permissions.
+    let _ = fs::remove_file(&tmp);
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(&tmp)?.write_all(bytes)?;
     // Windows refuses to replace a file another process has open for a moment: retry briefly.
     let mut last = None;
     for _ in 0..20 {

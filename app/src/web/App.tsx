@@ -1638,7 +1638,7 @@ export function App() {
     </AuthProvider>
   );
 
-  // Desktop signs in through the bundled `observe` CLI (AuthContext's DesktopAuthProvider).
+  // Desktop signs in through Rust (AuthContext's DesktopAuthProvider), not Auth0's SDK.
   if (isDesktop()) return routes;
 
   return (

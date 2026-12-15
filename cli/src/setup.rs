@@ -17,7 +17,7 @@
 //! Setup never deletes a downloaded model, and choosing 3 never signs anyone out.
 
 use crate::auth::{self, AuthTokens, TokenError};
-use crate::files::{self, Lock};
+use observe_auth::files::{self, Lock};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::{self, BufRead, IsTerminal, Write};
@@ -373,10 +373,17 @@ impl Status {
     }
 }
 
+/// One JSON event per line on stdout, for the app.
+fn emit(event: Value) {
+    let mut out = io::stdout().lock();
+    let _ = writeln!(out, "{}", event);
+    let _ = out.flush();
+}
+
 fn print_status(json: bool) {
     let status = status();
     if json {
-        auth::emit(status.to_json());
+        emit(status.to_json());
         return;
     }
     match status.decision_model {
@@ -732,7 +739,7 @@ impl Renderer {
         if l.code.is_some() && l.code != pl.code {
             let (url, code) = (l.url.clone().unwrap_or_default(), l.code.clone().unwrap_or_default());
             match self.mode {
-                Mode::Json => auth::emit(json!({ "event": "code", "url": url, "code": code })),
+                Mode::Json => emit(json!({ "event": "code", "url": url, "code": code })),
                 Mode::Human => {
                     self.line(&format!("Sign in: {}", url));
                     self.line(&format!("         (opened in your browser; check that it shows {})", code));
@@ -742,7 +749,7 @@ impl Renderer {
         }
         if l.phase == Phase::Done && pl.phase != Phase::Done {
             match self.mode {
-                Mode::Json => auth::emit(json!({ "event": "signed_in", "email": l.email, "existing": l.existing })),
+                Mode::Json => emit(json!({ "event": "signed_in", "email": l.email, "existing": l.existing })),
                 Mode::Human => {
                     let who = l.email.as_deref().map(|e| format!(" as {}", e)).unwrap_or_default();
                     let text = if l.existing { format!("  ✔ Already signed in{}", who) } else { format!("  ✔ Signed in{}", who) };
@@ -753,7 +760,7 @@ impl Renderer {
         if l.phase == Phase::Failed && pl.phase != Phase::Failed {
             let error = l.error.clone().unwrap_or_default();
             match self.mode {
-                Mode::Json => auth::emit(json!({ "event": "error", "part": "login", "message": error })),
+                Mode::Json => emit(json!({ "event": "error", "part": "login", "message": error })),
                 Mode::Human => self.line(&format!("  ✘ Sign-in failed: {}", error)),
             }
         }
@@ -763,7 +770,7 @@ impl Renderer {
             if due {
                 self.last_bar = Some(Instant::now());
                 match self.mode {
-                    Mode::Json => auth::emit(json!({ "event": "progress", "bytes": d.bytes, "total": d.total })),
+                    Mode::Json => emit(json!({ "event": "progress", "bytes": d.bytes, "total": d.total })),
                     Mode::Human if self.tty => {
                         eprint!("\r\x1b[2K  OneJev  {}  {} / {}", bar(d.bytes, d.total), fmt_bytes(d.bytes), fmt_bytes(d.total));
                         let _ = io::stderr().flush();
@@ -775,7 +782,7 @@ impl Renderer {
         }
         if d.phase == Phase::Done && pd.phase != Phase::Done {
             match self.mode {
-                Mode::Json => auth::emit(json!({ "event": "downloaded", "bytes": d.total, "existing": d.existing })),
+                Mode::Json => emit(json!({ "event": "downloaded", "bytes": d.total, "existing": d.existing })),
                 Mode::Human => {
                     let text = if d.existing { "  ✔ OneJev is already on this computer" } else { "  ✔ OneJev downloaded" };
                     self.line(text);
@@ -785,7 +792,7 @@ impl Renderer {
         if d.phase == Phase::Failed && pd.phase != Phase::Failed {
             let error = d.error.clone().unwrap_or_default();
             match self.mode {
-                Mode::Json => auth::emit(json!({ "event": "error", "part": "download", "message": error })),
+                Mode::Json => emit(json!({ "event": "error", "part": "download", "message": error })),
                 Mode::Human => self.line(&format!("  ✘ OneJev download failed: {}. Run `observe setup` again to resume.", error)),
             }
         }
@@ -793,7 +800,7 @@ impl Renderer {
 
     fn finish(&mut self, ok: bool) {
         match self.mode {
-            Mode::Json => auth::emit(json!({ "event": "done", "ok": ok })),
+            Mode::Json => emit(json!({ "event": "done", "ok": ok })),
             Mode::Human => {
                 if ok {
                     self.line("");
@@ -856,7 +863,7 @@ pub async fn run(args: Args) -> i32 {
     let choice = match choice {
         Some(c) => c,
         None if args.json => {
-            auth::emit(json!({ "event": "error", "part": "setup", "message": "Pick a setup: --local --login, --cloud or --local." }));
+            emit(json!({ "event": "error", "part": "setup", "message": "Pick a setup: --local --login, --cloud or --local." }));
             return 2;
         }
         None if interactive => match ask() {
@@ -941,7 +948,7 @@ async fn foreground(choice: Choice, mode: Mode) -> i32 {
     };
     let mut renderer = Renderer::new(mode);
     if mode == Mode::Json {
-        auth::emit(json!({ "event": "choice", "choice": choice.number(), "decision_model": choice.decision_model(), "following": lock.is_none() }));
+        emit(json!({ "event": "choice", "choice": choice.number(), "decision_model": choice.decision_model(), "following": lock.is_none() }));
     }
 
     let Some(lock) = lock else {

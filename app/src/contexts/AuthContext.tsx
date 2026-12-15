@@ -2,15 +2,13 @@
 //
 // One sign-in API (useAuth) over two implementations:
 //  - web and mobile: Auth0's SPA SDK (Auth0Provider in web/App.tsx);
-//  - desktop: the bundled `observe` CLI's sign-in (DesktopAuthProvider), shared with
-//    `observe mcp` and the terminal, so signing in once covers all three.
+//  - desktop: the app's own device-code sign-in in Rust (DesktopAuthProvider), saved where the
+//    `observe` CLI reads it too, so signing in once covers the app, `observe mcp` and the terminal.
 import { createContext, useContext, useState, useCallback, useEffect, useMemo, useRef, ReactNode } from 'react';
 import { useAuth0 } from '@auth0/auth0-react';
 import { isMobile, isDesktop } from '@utils/platform';
 import { authenticate } from 'tauri-plugin-web-auth-api';
-import {
-  observeToken, observeUser, observeLogout, onSignedOut, onAuthChanged, type ObserveUser,
-} from '@utils/observeCli';
+import { desktopToken, desktopUser, desktopLogout, onAuthChanged, type DesktopUser } from '@utils/desktopAuth';
 import DeviceSignInDialog from '@components/DeviceSignInDialog';
 
 const AUTH0_AUDIENCE = 'https://api.observer-ai.com';
@@ -158,16 +156,16 @@ function Auth0AuthProvider({ children }: { children: ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-/** Desktop: the `observe` CLI's sign-in (app/desktop/src/observe_cli.rs). */
+/** Desktop: the sign-in in app/desktop/src/auth.rs, shared with the `observe` CLI. */
 function DesktopAuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<ObserveUser | null>(null);
+  const [user, setUser] = useState<DesktopUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [signingIn, setSigningIn] = useState(false);
   const signInDone = useRef<(() => void) | null>(null);
 
   const reload = useCallback(async () => {
     try {
-      const who = await observeUser();
+      const who = await desktopUser();
       setUser((prev) => {
         const next = who.signed_in ? who : null;
         return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
@@ -184,15 +182,20 @@ function DesktopAuthProvider({ children }: { children: ReactNode }) {
   // Re-read it when the window comes back to the front.
   useEffect(() => {
     reload();
-    const offSignedOut = onSignedOut(() => setUser(null));
     const offChanged = onAuthChanged(reload);
     window.addEventListener('focus', reload);
     return () => {
-      offSignedOut();
       offChanged();
       window.removeEventListener('focus', reload);
     };
   }, [reload]);
+
+  // Older versions signed in on desktop through Auth0's SPA SDK: drop the tokens it left behind.
+  useEffect(() => {
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith('@@auth0spajs@@'))
+      .forEach((key) => localStorage.removeItem(key));
+  }, []);
 
   const userRef = useRef(user);
   userRef.current = user;
@@ -213,15 +216,16 @@ function DesktopAuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => {
     localStorage.removeItem('observer_auth_tokens');
-    observeLogout()
+    setUser(null);
+    desktopLogout()
       .catch((err) => console.error('[AuthContext] Sign-out failed:', err))
-      .finally(() => setUser(null));
-  }, []);
+      .finally(reload); // still signed in if it failed
+  }, [reload]);
 
   const getAccessToken = useCallback(async () => {
     try {
-      const token = await observeToken();
-      if (token && !userRef.current) reload(); // signed in elsewhere
+      const token = await desktopToken();
+      if (!!token !== !!userRef.current) reload(); // signed in or out elsewhere, or expired
       return token;
     } catch (err) {
       console.warn('[AuthContext] No token:', err);
@@ -230,7 +234,7 @@ function DesktopAuthProvider({ children }: { children: ReactNode }) {
   }, [reload]);
 
   const refreshSession = useCallback(async () => {
-    const token = await observeToken(true);
+    const token = await desktopToken(true);
     await reload();
     return token;
   }, [reload]);

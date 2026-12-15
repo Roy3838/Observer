@@ -957,6 +957,7 @@ dependencies = [
  "clap",
  "dialoguer",
  "dirs",
+ "observe-auth",
  "reqwest 0.12.28",
  "rmcp",
  "serde",
@@ -965,6 +966,17 @@ dependencies = [
  "toml",
  "windows-sys 0.59.0",
  "winreg",
+]
+
+[[package]]
+name = "observe-auth"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

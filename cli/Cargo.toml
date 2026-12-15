@@ -16,6 +16,8 @@ toml = "0.8"
 dirs = "5"
 chrono = "0.4"
 dialoguer = "0.11"
+# The sign-in, shared with the desktop app
+observe-auth = { path = "../crates/observe-auth" }
 # `observe mcp` (src/mcp.rs)
 rmcp = { version = "3.12", default-features = false, features = ["client", "server", "transport-io", "transport-streamable-http-client-reqwest"] }
 

@@ -1,51 +1,40 @@
-// Desktop sign-in: the `observe` CLI's device-code flow. `observe` opens the browser at a page
-// with the code already filled in, so signing in is usually one click there.
-import React, { useEffect, useRef, useState } from 'react';
+// Desktop sign-in: Auth0's device-code flow (app/desktop/src/auth.rs). The app opens the browser at
+// a page with the code already filled in, so signing in is usually one click there.
+import React, { useEffect, useState } from 'react';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { Loader2, ExternalLink, CheckCircle2 } from 'lucide-react';
-import { observeLogin, cancelObserve, type ObserveEvent } from '@utils/observeCli';
+import { desktopLogin, cancelDesktopLogin, desktopUser, type DeviceCode } from '@utils/desktopAuth';
 
 interface Props {
   onDone: (signedIn: boolean) => void;
 }
 
 const DeviceSignInDialog: React.FC<Props> = ({ onDone }) => {
-  const [code, setCode] = useState<{ url: string; code: string } | null>(null);
+  const [code, setCode] = useState<DeviceCode | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [email, setEmail] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const closed = useRef(false);
 
   useEffect(() => {
-    closed.current = false;
+    let active = true; // false once this attempt was replaced or the dialog closed
     setCode(null);
     setError(null);
-    let signedIn = false;
-    observeLogin((e: ObserveEvent) => {
-      if (e.event === 'code') setCode({ url: e.url, code: e.code });
-      if (e.event === 'signed_in') {
-        signedIn = true;
-        setEmail(e.email ?? '');
-      }
-      if (e.event === 'error') setError(e.message);
-    })
-      .then((exitCode) => {
-        if (closed.current) return;
-        if (exitCode === 0 || signedIn) {
-          setTimeout(() => onDone(true), 900);
-        } else {
-          setError((prev) => prev ?? 'Sign-in didn’t finish.');
-        }
+    desktopLogin((c) => active && setCode(c))
+      .then(async (ok) => {
+        const user = ok ? await desktopUser().catch(() => null) : null;
+        if (!active) return;
+        if (!ok) return setError('Sign-in was cancelled.');
+        setEmail(user?.email ?? '');
+        setTimeout(() => onDone(true), 900);
       })
-      .catch((err) => setError(String(err)));
+      .catch((err) => active && setError(String(err)));
     return () => {
-      closed.current = true;
+      active = false;
     };
   }, [attempt]);
 
   const cancel = () => {
-    closed.current = true;
-    cancelObserve('login').catch(() => {});
+    cancelDesktopLogin().catch(() => {});
     onDone(false);
   };
 

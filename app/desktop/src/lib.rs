@@ -2,6 +2,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod auth;
 mod commands;
 mod controls;
 mod install_cli;
@@ -1379,7 +1380,8 @@ pub fn run() {
                 },
             );
             app.manage(mcp_link.clone());
-            app.manage(observe_cli::ObserveProcesses::default());
+            app.manage(auth::SignIn::default());
+            app.manage(observe_cli::SetupProcess::default());
             app.manage(UnifiedShortcutState {
                 config: Mutex::new(loaded_config),
                 registered_shortcuts: Mutex::new(Vec::new()),
@@ -1594,14 +1596,15 @@ pub fn run() {
         .plugin(tauri_plugin_os::init())
         .invoke_handler(tauri::generate_handler![
             get_server_url,
-            // Sign-in and setup, shared with the observe CLI
-            observe_cli::observe_auth_token,
-            observe_cli::observe_auth_user,
-            observe_cli::observe_auth_logout,
-            observe_cli::observe_auth_login,
+            // Sign-in (crates/observe-auth) and setup (`observe setup`), shared with the CLI
+            auth::auth_token,
+            auth::auth_user,
+            auth::auth_login,
+            auth::auth_login_cancel,
+            auth::auth_logout,
             observe_cli::observe_setup_status,
             observe_cli::observe_setup_run,
-            observe_cli::observe_cancel,
+            observe_cli::observe_setup_cancel,
             observe_cli::launched_for_mcp,
             mcp_server::mcp_attach,
             mcp_server::mcp_reply,

@@ -1,22 +1,26 @@
-//! The desktop app's sign-in and setup, through the bundled `observe` CLI.
-//!
-//! On desktop the app shares the CLI's sign-in (<config_dir>/observe/auth.json, device-code
-//! flow) and its setup engine (cli/src/setup.rs) instead of running its own: one sign-in and
-//! one decision-model choice for the app, `observe mcp` and the terminal. These commands run
-//! fixed `observe` subcommands only; the webview never chooses the arguments.
+//! First-launch setup through the bundled `observe` CLI's setup engine (cli/src/setup.rs): one
+//! decision-model choice for the app, `observe mcp` and the terminal. It runs as its own process
+//! because a terminal or an agent may have started it already, and then the app follows that run.
+//! These commands run fixed `observe setup` arguments only; the webview never chooses them.
+//! Sign-in doesn't go through here: see auth.rs.
 
 use serde_json::Value;
-use std::collections::HashMap;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 use tauri::ipc::Channel;
 use tauri::State;
 
-/// The long-running `observe` processes (sign-in, setup), so the app can cancel them.
+/// The running `observe setup`, so the app can cancel it.
 #[derive(Default)]
-pub struct ObserveProcesses(Mutex<HashMap<&'static str, Child>>);
+pub struct SetupProcess(Mutex<Option<Child>>);
+
+impl SetupProcess {
+    fn lock(&self) -> MutexGuard<'_, Option<Child>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
 
 fn observe_path() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -44,76 +48,13 @@ fn command(args: &[&str]) -> Result<Command, String> {
     Ok(command)
 }
 
-/// Run `observe <args>` to completion; its stdout as JSON, and its exit code.
-async fn run_json(args: &'static [&'static str]) -> Result<(Value, i32), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let output = command(args)?.output().map_err(|e| format!("couldn't run observe: {}", e))?;
-        let code = output.status.code().unwrap_or(-1);
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let line = stdout.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("");
-        let value = serde_json::from_str(line).map_err(|_| {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            format!("observe {} failed: {}", args.join(" "), stderr.trim())
-        })?;
-        Ok((value, code))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+/// Run `f` off the async threads: it waits on a process.
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())
 }
 
-/// Run `observe <args>`, sending each JSON line it prints to `channel`, until it exits. Returns
-/// its exit code. A second run of the same `key` cancels the first.
-async fn stream(
-    processes: &ObserveProcesses,
-    key: &'static str,
-    args: Vec<&'static str>,
-    channel: Channel<Value>,
-) -> Result<i32, String> {
-    let mut child = command(&args)?
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("couldn't run observe: {}", e))?;
-    let stdout = child.stdout.take().ok_or("no output from observe")?;
-    let stderr = child.stderr.take();
-    if let Some(mut old) = processes.0.lock().map_err(|e| e.to_string())?.insert(key, child) {
-        stop(&mut old);
-    }
-
-    let lines = tauri::async_runtime::spawn_blocking(move || {
-        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            if let Ok(event) = serde_json::from_str::<Value>(&line) {
-                let _ = channel.send(event);
-            }
-        }
-        let mut err = String::new();
-        if let Some(mut stderr) = stderr {
-            use std::io::Read;
-            let _ = stderr.read_to_string(&mut err);
-        }
-        err
-    })
-    .await
-    .map_err(|e| e.to_string())?;
-
-    let child = processes.0.lock().map_err(|e| e.to_string())?.remove(key);
-    let code = match child {
-        Some(mut child) => tauri::async_runtime::spawn_blocking(move || child.wait())
-            .await
-            .map_err(|e| e.to_string())?
-            .map(|s| s.code().unwrap_or(-1))
-            .unwrap_or(-1),
-        // Cancelled (or replaced by a newer run).
-        None => -1,
-    };
-    if code != 0 && !lines.trim().is_empty() {
-        log::warn!("observe {}: {}", args.join(" "), lines.trim());
-    }
-    Ok(code)
-}
-
-/// Stop a sign-in or setup. Setup gets an interrupt first, so it lets go of its lock and records
-/// where the download stopped (the .part stays for next time).
+/// Stop a setup. It gets an interrupt first, so it lets go of its lock and records where the
+/// download stopped (the .part stays for next time).
 fn stop(child: &mut Child) {
     #[cfg(unix)]
     {
@@ -129,84 +70,79 @@ fn stop(child: &mut Child) {
     let _ = child.wait();
 }
 
-/// A valid access token, refreshed by `observe` if needed: `Ok(None)` when nobody is signed in
-/// (or the sign-in expired). `refresh` forces a new one.
-#[tauri::command]
-pub async fn observe_auth_token(refresh: bool) -> Result<Option<Value>, String> {
-    let args: &'static [&'static str] =
-        if refresh { &["token", "--json", "--refresh"] } else { &["token", "--json"] };
-    let (value, code) = run_json(args).await?;
-    match code {
-        0 => Ok(Some(value)),
-        2 => Ok(None),
-        _ => Err(value["message"].as_str().unwrap_or("couldn't get a token").to_string()),
-    }
-}
-
-/// Who's signed in: `{signed_in, email, name, sub, picture}`.
-#[tauri::command]
-pub async fn observe_auth_user() -> Result<Value, String> {
-    Ok(run_json(&["whoami", "--json"]).await?.0)
-}
-
-#[tauri::command]
-pub async fn observe_auth_logout() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let status = command(&["logout"])?
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map_err(|e| e.to_string())?;
-        if status.success() { Ok(()) } else { Err("couldn't sign out".to_string()) }
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-/// Sign in with a device code: events `code {url, code}`, then `signed_in` or `error`.
-/// `observe` opens the browser itself.
-#[tauri::command]
-pub async fn observe_auth_login(processes: State<'_, ObserveProcesses>, on_event: Channel<Value>) -> Result<i32, String> {
-    stream(&processes, "login", vec!["login", "--json"], on_event).await
-}
-
 /// The setup status (cli/src/setup.rs `Status::to_json`): the decision model, OneJev, sign-in.
 #[tauri::command]
 pub async fn observe_setup_status() -> Result<Value, String> {
-    Ok(run_json(&["setup", "--status", "--json"]).await?.0)
+    blocking(|| {
+        let output = command(&["setup", "--status", "--json"])?
+            .output()
+            .map_err(|e| format!("couldn't run observe: {}", e))?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let line = stdout.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("");
+        serde_json::from_str(line)
+            .map_err(|_| format!("observe setup failed: {}", String::from_utf8_lossy(&output.stderr).trim()))
+    })
+    .await?
 }
 
 /// Run setup choice 1, 2 or 3, streaming its events: choice, code, signed_in, progress,
 /// downloaded, error, done. If setup is already running (a terminal, an agent), this follows it.
+/// Returns its exit code, or -1 if it was cancelled or replaced by a newer run.
 #[tauri::command]
 pub async fn observe_setup_run(
-    processes: State<'_, ObserveProcesses>,
+    process: State<'_, SetupProcess>,
     choice: u8,
     on_event: Channel<Value>,
 ) -> Result<i32, String> {
-    let flags: &[&'static str] = match choice {
-        1 => &["--local", "--login"],
-        2 => &["--cloud"],
-        3 => &["--local"],
+    let args: &[&str] = match choice {
+        1 => &["setup", "--local", "--login", "--json"],
+        2 => &["setup", "--cloud", "--json"],
+        3 => &["setup", "--local", "--json"],
         _ => return Err("choice must be 1, 2 or 3".into()),
     };
-    let mut args = vec!["setup"];
-    args.extend_from_slice(flags);
-    args.push("--json");
-    stream(&processes, "setup", args, on_event).await
+    let mut child = command(args)?
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("couldn't run observe: {}", e))?;
+    let id = child.id();
+    let stdout = child.stdout.take().ok_or("no output from observe")?;
+    let stderr = child.stderr.take();
+    let old = process.lock().replace(child);
+    if let Some(mut old) = old {
+        blocking(move || stop(&mut old)).await?;
+    }
+
+    let err = blocking(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if let Ok(event) = serde_json::from_str::<Value>(&line) {
+                let _ = on_event.send(event);
+            }
+        }
+        let mut err = String::new();
+        if let Some(mut stderr) = stderr {
+            let _ = stderr.read_to_string(&mut err);
+        }
+        err
+    })
+    .await?;
+
+    // Only this run's process: a newer run may have taken its place.
+    let child = process.lock().take_if(|c| c.id() == id);
+    let Some(mut child) = child else { return Ok(-1) };
+    let code = blocking(move || child.wait()).await?.ok().and_then(|s| s.code()).unwrap_or(-1);
+    if code != 0 && !err.trim().is_empty() {
+        log::warn!("observe {}: {}", args.join(" "), err.trim());
+    }
+    Ok(code)
 }
 
-/// Cancel a running sign-in or setup.
+/// Cancel a running setup.
 #[tauri::command]
-pub async fn observe_cancel(processes: State<'_, ObserveProcesses>, what: String) -> Result<(), String> {
-    let key = match what.as_str() {
-        "login" => "login",
-        "setup" => "setup",
-        _ => return Err("nothing to cancel".into()),
-    };
-    let child = processes.0.lock().map_err(|e| e.to_string())?.remove(key);
+pub async fn observe_setup_cancel(process: State<'_, SetupProcess>) -> Result<(), String> {
+    let child = process.lock().take();
     if let Some(mut child) = child {
-        tauri::async_runtime::spawn_blocking(move || stop(&mut child)).await.map_err(|e| e.to_string())?;
+        blocking(move || stop(&mut child)).await?;
     }
     Ok(())
 }

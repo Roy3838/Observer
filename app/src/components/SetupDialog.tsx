@@ -5,9 +5,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { CheckCircle2, Loader2, ExternalLink, XCircle } from 'lucide-react';
 import {
-  SETUP_CHOICES, NOTIFICATIONS_NOTE, runSetup, cancelObserve, formatBytes, notifyAuthChanged,
+  SETUP_CHOICES, NOTIFICATIONS_NOTE, runSetup, cancelSetup, formatBytes,
   type SetupChoice, type SetupStatus, type ObserveEvent,
 } from '@utils/observeCli';
+import { notifyAuthChanged } from '@utils/desktopAuth';
 
 interface Props {
   status: SetupStatus;
@@ -73,7 +74,7 @@ const SetupDialog: React.FC<Props> = ({ status, onClose }) => {
   }, []);
 
   const close = () => {
-    if (running.current) cancelObserve('setup').catch(() => {});
+    if (running.current) cancelSetup().catch(() => {});
     onClose();
   };
 

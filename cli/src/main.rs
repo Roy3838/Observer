@@ -1,6 +1,5 @@
 mod auth;
 mod config;
-mod files;
 mod install;
 mod mcp;
 mod notify;
@@ -51,28 +50,11 @@ struct Cli {
 #[derive(Subcommand)]
 enum Commands {
     /// Sign in to Observer AI (required for Telegram, SMS, WhatsApp, Call, Email and the cloud decision model)
-    Login {
-        /// Print JSON events (the desktop app uses this)
-        #[arg(long)]
-        json: bool,
-    },
+    Login,
     /// Sign out of Observer AI
     Logout,
     /// Show who is signed in
-    Whoami {
-        /// Print JSON
-        #[arg(long)]
-        json: bool,
-    },
-    /// Print a valid access token for the signed-in user, refreshing it if needed
-    Token {
-        /// Print JSON: {access_token, expires_at} or {error, message}
-        #[arg(long)]
-        json: bool,
-        /// Refresh even if the current token is still valid
-        #[arg(long)]
-        refresh: bool,
-    },
+    Whoami,
     /// Choose how Observer decides what's on screen and get it ready (signs in and downloads the local model)
     Setup {
         /// Use the local decision model (OneJev, downloads 1.3 GB)
@@ -117,28 +99,23 @@ async fn main() {
     // Handle subcommands
     if let Some(cmd) = cli.command {
         match cmd {
-            Commands::Login { json } => {
-                if let Err(e) = auth::login(json).await {
-                    if !json {
-                        eprintln!("Login failed: {}", e);
-                    }
+            Commands::Login => {
+                if let Err(e) = auth::login().await {
+                    eprintln!("Login failed: {}", e);
                     std::process::exit(1);
                 }
                 return;
             }
             Commands::Logout => {
-                if let Err(e) = auth::logout() {
+                if let Err(e) = auth::logout().await {
                     eprintln!("Logout failed: {}", e);
                     std::process::exit(1);
                 }
                 return;
             }
-            Commands::Whoami { json } => {
-                auth::whoami(json);
+            Commands::Whoami => {
+                auth::whoami();
                 return;
-            }
-            Commands::Token { json, refresh } => {
-                std::process::exit(auth::token_command(json, refresh).await);
             }
             Commands::Setup { local, cloud, login, status, json, worker } => {
                 let args = setup::Args { local, cloud, login, status, json, worker };

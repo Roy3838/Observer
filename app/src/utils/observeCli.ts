@@ -1,17 +1,9 @@
-// Desktop only: sign-in and setup through the bundled `observe` CLI
-// (app/desktop/src/observe_cli.rs). The app, `observe mcp` and the terminal share one sign-in
-// (the CLI's device-code flow) and one decision-model setup (cli/src/setup.rs).
+// Desktop only: first-launch setup through the bundled `observe` CLI (app/desktop/src/observe_cli.rs,
+// cli/src/setup.rs). The app, `observe mcp` and the terminal share one decision-model choice.
+// Sign-in is utils/desktopAuth.ts.
 import { invoke, Channel } from '@tauri-apps/api/core';
 
 export type SetupChoice = 1 | 2 | 3;
-
-export interface ObserveUser {
-  signed_in: boolean;
-  sub?: string | null;
-  email?: string | null;
-  name?: string | null;
-  picture?: string | null;
-}
 
 export interface SetupStatus {
   decision_model: 'local' | 'cloud' | null;
@@ -50,89 +42,16 @@ export const SETUP_CHOICES: { choice: SetupChoice; title: string; detail: string
 
 export const NOTIFICATIONS_NOTE = 'Signing in unlocks email, Telegram, SMS, WhatsApp and voice-call notifications.';
 
-// --- tokens -------------------------------------------------------------------------------------
-
-let cached: { token: string; expiresAt: number } | null = null;
-let inflight: Promise<string | undefined> | null = null;
-const signedOutListeners = new Set<() => void>();
-
-/** Called when a token request finds nobody signed in (e.g. the sign-in expired). */
-export function onSignedOut(listener: () => void): () => void {
-  signedOutListeners.add(listener);
-  return () => signedOutListeners.delete(listener);
-}
-
-const authChangedListeners = new Set<() => void>();
-
-/** Called when the sign-in may have changed (e.g. setup signed the user in). */
-export function onAuthChanged(listener: () => void): () => void {
-  authChangedListeners.add(listener);
-  return () => authChangedListeners.delete(listener);
-}
-
-export function notifyAuthChanged() {
-  cached = null;
-  authChangedListeners.forEach((l) => l());
-}
-
-export function clearTokenCache() {
-  cached = null;
-}
-
-/**
- * A valid access token, or undefined when signed out. Cached until a minute before it expires,
- * so agent loops don't start a process per request; `observe` refreshes it under a lock.
- */
-export async function observeToken(refresh = false): Promise<string | undefined> {
-  const now = Date.now() / 1000;
-  if (!refresh && cached && cached.expiresAt - 60 > now) return cached.token;
-  if (!refresh && inflight) return inflight;
-  const request = (async () => {
-    try {
-      const result = await invoke<{ access_token: string; expires_at: number } | null>('observe_auth_token', { refresh });
-      if (!result) {
-        cached = null;
-        signedOutListeners.forEach((l) => l());
-        return undefined;
-      }
-      cached = { token: result.access_token, expiresAt: result.expires_at };
-      return result.access_token;
-    } finally {
-      if (!refresh) inflight = null;
-    }
-  })();
-  if (!refresh) inflight = request;
-  return request;
-}
-
-export const observeUser = () => invoke<ObserveUser>('observe_auth_user');
-
-export async function observeLogout() {
-  clearTokenCache();
-  await invoke('observe_auth_logout');
-}
-
-/** Sign in with a device code. Resolves with the exit code (0 = signed in). */
-export async function observeLogin(onEvent: (e: ObserveEvent) => void): Promise<number> {
-  const channel = new Channel<ObserveEvent>();
-  channel.onmessage = onEvent;
-  clearTokenCache();
-  return invoke<number>('observe_auth_login', { onEvent: channel });
-}
-
-// --- setup --------------------------------------------------------------------------------------
-
 export const setupStatus = () => invoke<SetupStatus>('observe_setup_status');
 
 /** Run (or follow) setup. Resolves with the exit code (0 = everything worked). */
 export async function runSetup(choice: SetupChoice, onEvent: (e: ObserveEvent) => void): Promise<number> {
   const channel = new Channel<ObserveEvent>();
   channel.onmessage = onEvent;
-  clearTokenCache();
   return invoke<number>('observe_setup_run', { choice, onEvent: channel });
 }
 
-export const cancelObserve = (what: 'login' | 'setup') => invoke('observe_cancel', { what });
+export const cancelSetup = () => invoke<void>('observe_setup_cancel');
 
 export const launchedForMcp = () => invoke<boolean>('launched_for_mcp').catch(() => false);
 
