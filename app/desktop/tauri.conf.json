@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Observer",
   "mainBinaryName": "observer",
-  "version": "3.3.6",
+  "version": "3.4.0",
   "identifier": "com.observer.ai",
   "build": {
     "frontendDist": "../dist",
