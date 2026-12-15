@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Palette, TestTube2, Loader2, FileDown, CheckCircle2, Database, Trash2, Cloud, Server, Cpu, Mic, Monitor, Play, Square, Volume2, Keyboard, Check, Copy, AlertTriangle, Eye, EyeOff, Layers, Move, Maximize2, Zap, ChevronDown, ChevronRight, ScanText, AudioLines, SlidersHorizontal, Sparkles, User, Settings2, ArrowLeft, RefreshCw } from 'lucide-react';
+import { Palette, TestTube2, Loader2, FileDown, CheckCircle2, Database, Trash2, Cloud, Server, Cpu, Mic, Monitor, Play, Square, Volume2, Keyboard, Check, Copy, AlertTriangle, Eye, EyeOff, Layers, Move, Maximize2, Zap, ChevronDown, ChevronRight, ScanText, AudioLines, SlidersHorizontal, Sparkles, User, Settings2, ArrowLeft, RefreshCw, Smartphone } from 'lucide-react';
 import { SensorSettings } from '../utils/settings';
 import { StreamManager } from '../utils/streamManager';
-import { isDesktop, isMobile, isTauri } from '../utils/platform';
+import { isDesktop, isIOS, isTauri } from '../utils/platform';
+import { isStatusPipActive, isStatusPipSupported, onStatusPipChange, prepareStatusPip, startStatusPip, stopStatusPip } from '../utils/statusPip';
 
 // Whisper imports
 import { WhisperModelManager } from '../utils/whisper/WhisperModelManager';
@@ -131,6 +132,8 @@ const SegmentButton: React.FC<{
 const inputClass = "block w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent disabled:bg-gray-100 dark:disabled:bg-gray-800/50 disabled:cursor-not-allowed";
 const labelClass = "block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5";
 
+const mcpIconButtonClass = "p-2 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-200/70 dark:hover:bg-gray-700 disabled:opacity-40 transition-colors flex-shrink-0";
+
 /** A terminal command to copy; `onRotate` adds a button that replaces the token inside it. */
 const McpCommand: React.FC<{
   label?: string;
@@ -140,35 +143,75 @@ const McpCommand: React.FC<{
   onRotate?: () => void;
 }> = ({ label, command, copied, onCopy, onRotate }) => (
   <div>
-    {label && <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{label}</p>}
-    <div className="flex items-center gap-2 min-w-0 rounded-lg bg-gray-900 px-3 py-2 font-mono text-xs text-gray-100">
-      <span className="text-gray-500 select-none">$</span>
-      <code className="flex-1 min-w-0 truncate select-all" title={command ?? undefined}>{command ?? '…'}</code>
-      <button
-        onClick={onCopy}
-        disabled={!command}
-        title={copied ? 'Copied' : 'Copy command'}
-        aria-label="Copy Claude Code connect command"
-        className="p-1 rounded text-gray-400 hover:text-white hover:bg-gray-700 disabled:opacity-40 flex-shrink-0"
-      >
-        {copied ? <Check className="h-3.5 w-3.5 text-green-500" /> : <Copy className="h-3.5 w-3.5" />}
-      </button>
+    {label && <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5">{label}</p>}
+    <div className="flex items-center gap-1 min-w-0 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/60 pl-3.5 pr-1.5 py-1.5">
+      <code className="flex-1 min-w-0 truncate select-all font-mono text-xs text-gray-700 dark:text-gray-300" title={command ?? undefined}>{command ?? '…'}</code>
       {onRotate && (
         <button
-          onClick={() => {
-            onRotate();
-          }}
+          onClick={onRotate}
           disabled={!command}
           title="Rotate token: clients using the old one have to reconnect"
           aria-label="Rotate MCP token"
-          className="p-1 rounded text-gray-400 hover:text-white hover:bg-gray-700 disabled:opacity-40 flex-shrink-0"
+          className={mcpIconButtonClass}
         >
           <RefreshCw className="h-3.5 w-3.5" />
         </button>
       )}
+      <button
+        onClick={onCopy}
+        disabled={!command}
+        title={copied ? 'Copied' : 'Copy command'}
+        aria-label="Copy MCP connect command"
+        className={mcpIconButtonClass}
+      >
+        {copied ? <Check className="h-3.5 w-3.5 text-green-500" /> : <Copy className="h-3.5 w-3.5" />}
+      </button>
     </div>
   </div>
 );
+
+/** iOS: opens the status window (PiP) that keeps Observer alive, so an MCP client can reach it
+ *  while the user is in another app. Same window as ask_user_info kind='background'. */
+const RunInBackgroundButton: React.FC = () => {
+  const [active, setActive] = useState(isStatusPipActive);
+  const [error, setError] = useState<string | null>(null);
+
+  // The window's video has to be loaded before the tap that opens it.
+  useEffect(() => {
+    prepareStatusPip();
+    setActive(isStatusPipActive());
+    return onStatusPipChange(setActive);
+  }, []);
+
+  // No await before startStatusPip(): PiP only opens from the tap itself.
+  const toggle = () => {
+    setError(null);
+    if (active) {
+      stopStatusPip().catch(() => setError("Couldn't close the window. Try again."));
+    } else {
+      startStatusPip().catch(() => setError("Couldn't open the window. Try again."));
+    }
+  };
+
+  return (
+    <div>
+      <button
+        onClick={toggle}
+        className={`w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border text-sm font-medium transition-colors ${
+          active
+            ? 'border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-950/40 text-green-700 dark:text-green-300'
+            : 'border-transparent bg-purple-600 hover:bg-purple-700 text-white'
+        }`}
+      >
+        {active
+          ? <span className="h-2 w-2 rounded-full bg-green-500 animate-pulse" />
+          : <Smartphone className="h-4 w-4" />}
+        {active ? 'Running in background (tap to stop)' : 'Run in Background'}
+      </button>
+      {error && <p className="mt-2 text-xs text-red-500">{error}</p>}
+    </div>
+  );
+};
 
 const SettingsTab: React.FC<SettingsTabProps> = ({ isDarkMode = false, onToggleDarkMode, onOpenAccount, initialView = 'main' }) => {
   const { mcpOn } = useMCPContext();
@@ -739,21 +782,14 @@ const SettingsTab: React.FC<SettingsTabProps> = ({ isDarkMode = false, onToggleD
         {isTauri() && (
           <Section
             title="MCP"
-            description={isMobile()
-              ? "Let Claude Code and other MCP clients on a computer on the same Wi-Fi drive Observer on this phone: run the command there and keep Observer open. A client connecting turns this on, and the Observer chat pauses while it is on."
-              : "Let Claude Code and other MCP clients drive Observer. A client connecting turns this on, and the Observer chat pauses while it is on."}
+            description="Let your agent control Observer"
             icon={<Server className="h-4 w-4" />}
             badge={<Switch checked={mcpOn} onChange={() => setMcpOn(!mcpOn)} label="Toggle MCP" />}
           >
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <p className="text-sm text-gray-600 dark:text-gray-400">
-                {mcpOn ? 'MCP is on: an MCP client can drive Observer.' : 'MCP is off.'}
-              </p>
-            </div>
-            <div className="mt-3 space-y-3">
+            <div className="space-y-4">
               {mcpCommands?.launch && (
                 <McpCommand
-                  label="Launches Observer when your agent needs it (recommended)"
+                  label="Opens Observer when needed (recommended)"
                   command={mcpCommands.launch}
                   copied={mcpCopied === 'launch'}
                   onCopy={() => copyMcpCommand('launch')}
@@ -766,6 +802,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({ isDarkMode = false, onToggleD
                 onCopy={() => copyMcpCommand('http')}
                 onRotate={rotateMcpToken}
               />
+              {isIOS() && isStatusPipSupported() && <RunInBackgroundButton />}
             </div>
           </Section>
         )}
