@@ -1181,18 +1181,49 @@ const ToolsModal: React.FC<ToolsModalProps> = ({ isOpen, onClose, code, agentNam
       setBubblePosition({ top, left });
     }
 
-    // Evaluate only first 2 arguments with mock context (ignore 3rd+ params like images)
-    const evaluatedArgs = freshCall.args.slice(0, 2).map(arg => {
-      try {
-        // Create a function that evaluates the argument with mock context
-        const func = new Function(...Object.keys(mockContext), `return ${arg}`);
-        const result = func(...Object.values(mockContext));
-        return String(result);
-      } catch (error) {
-        // If evaluation fails, return the raw argument
-        return arg.replace(/['"]/g, ''); // Remove quotes from string literals
+        const lookupMockPath = (expr: string, context: Record<string, unknown>): unknown => {
+      const trimmed = expr.trim();
+      if (!/^[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*$/.test(trimmed)) {
+        return undefined;
       }
-    });
+      let current: unknown = context;
+      for (const part of trimmed.split('.')) {
+        if (part === '__proto__' || part === 'constructor' || part === 'prototype') {
+          return undefined;
+        }
+        if (current !== null && typeof current === 'object' && Object.prototype.hasOwnProperty.call(current, part)) {
+          current = (current as Record<string, unknown>)[part];
+        } else {
+          return undefined;
+        }
+      }
+      return current;
+    };
+
+    const evaluateMockArg = (rawArg: string, context: Record<string, unknown>): string => {
+      const trimmed = rawArg.trim();
+      if (
+        trimmed.length >= 2 &&
+        ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+          (trimmed.startsWith("'") && trimmed.endsWith("'")))
+      ) {
+        return trimmed.slice(1, -1);
+      }
+      if (trimmed.length >= 2 && trimmed.startsWith('`') && trimmed.endsWith('`')) {
+        return trimmed.slice(1, -1).replace(/\$\{([^}]+)\}/g, (_match, expr: string) => {
+          const val = lookupMockPath(expr, context);
+          return val !== undefined ? String(val) : '';
+        });
+      }
+      if (/^(?:-?\d+(?:\.\d+)?|true|false|null|undefined)$/.test(trimmed)) {
+        return trimmed;
+      }
+      const resolved = lookupMockPath(trimmed, context);
+      return resolved !== undefined ? String(resolved) : rawArg.replace(/['"]/g, '');
+    };
+
+    // Evaluate only first 2 arguments with mock context (ignore 3rd+ params like images)
+    const evaluatedArgs = freshCall.args.slice(0, 2).map(arg => evaluateMockArg(arg, mockContext));
 
     setTestInputs(evaluatedArgs);
   };
