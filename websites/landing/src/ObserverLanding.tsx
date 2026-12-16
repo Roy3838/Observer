@@ -59,7 +59,9 @@ const Typed = ({ text, count, caret, blink }: { text: string; count: number; car
     <span className="sr-only">{text}</span>
     <span aria-hidden="true" className="whitespace-pre-line">
       {text.slice(0, count)}
-      <span className="relative">
+      {/* A new element per character: Safari lays a reused caret out in the right place but keeps
+          painting it where it started, until the blink begins. */}
+      <span key={count} className="relative">
         <span
           ref={caret}
           className="absolute left-[0.08em] top-[0.1em] h-[1em] w-[0.5em] bg-current"
