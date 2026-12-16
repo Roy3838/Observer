@@ -6,9 +6,11 @@
 
 **Your agent shouldn't burn tokens waiting.**
 
-It cost your agent [a median of $4.65](https://arxiv.org/abs/2606.05342). For just a 40 minute task.
+It cost [a median of $4.65](https://arxiv.org/abs/2606.05342) for an agent to monitor a 40 minute task.
 
-Observer makes this free, monitoring anything on screen with decision models.
+Observer does it for free. 
+
+Monitoring anything on screen with decision models.
 
 It works with Claude Code, OpenCode, Codex, OpenClaw, Hermes or any MCP client.
 
@@ -27,8 +29,11 @@ Then add it to your agent:
 ```
 claude mcp add observer -- observe mcp
 ```
+claude, codex, opencode, hermes, agy 
+
+or openclaw:
 ```
-opencode mcp add observer -- observe mcp
+openclaw mcp add observer --command observe --arg mcp
 ```
 
 <details>
@@ -62,7 +67,7 @@ The token is on App Settings -> MCP
 2. A small local decision model checks that box every 10 seconds.
 3. When the answer changes, your agent wakes up.
 
-## Get started
+## Using the App (just notifications)
 
 **Web app (no install):** open [app.observer-ai.com](https://app.observer-ai.com/) and download a model to run it in your browser.
 
@@ -230,4 +235,4 @@ Free code signing on Windows provided by [SignPath.io](https://signpath.io/), ce
 
 ## License
 
-[AGPLv3](LICENSE). Built by Roy Medina for the Observer AI community.
+[AGPLv3](LICENSE). Built with ❤️  by Roy Medina for the Observer AI community.
