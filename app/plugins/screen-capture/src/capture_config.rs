@@ -6,14 +6,14 @@
 //! value change takes effect the next time capture starts (toggle the screen sensor),
 //! which keeps this a plain read-at-build config with no stream-lifecycle coupling.
 //!
-//! Defaults match the "Low" tier — light and fast (≈ the pre-native-resolution behavior),
-//! but sharper-per-pixel because the capture is now sized in real pixels, not points.
+//! Defaults capture at native resolution up to 4K so small text stays readable, at a low
+//! FPS to keep CPU use down. Keep in sync with CAPTURE_QUALITY_DEFAULTS in settings.ts.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-static MAX_WIDTH: AtomicU32 = AtomicU32::new(1280);
-static JPEG_QUALITY: AtomicU32 = AtomicU32::new(55);
-static TARGET_FPS: AtomicU32 = AtomicU32::new(10);
+static MAX_WIDTH: AtomicU32 = AtomicU32::new(3840);
+static JPEG_QUALITY: AtomicU32 = AtomicU32::new(80);
+static TARGET_FPS: AtomicU32 = AtomicU32::new(3);
 
 /// Store a new capture config. Values are clamped to sane ranges so a stray input field
 /// can't hand the capture pipeline a zero width or a 1000fps interval.

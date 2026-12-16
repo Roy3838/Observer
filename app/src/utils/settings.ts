@@ -184,10 +184,10 @@ class SettingsManager {
 
     // --- DESKTOP SCREEN CAPTURE QUALITY ---
     // Tunable max width / JPEG quality / FPS, pushed to the Rust capture backend
-    // (sc_set_capture_config) right before each capture starts. Defaults = "Low" tier:
-    // light and fast, sharper-per-pixel than the old build thanks to pixel-correct sizing.
+    // (sc_set_capture_config) right before each capture starts. Defaults: native
+    // resolution up to 4K so small text stays readable, at a low FPS to keep CPU use down.
     private readonly CAPTURE_QUALITY_KEY = 'observer-ai:settings:captureQuality';
-    private readonly CAPTURE_QUALITY_DEFAULTS = { maxWidth: 1280, jpegQuality: 55, fps: 10 };
+    private readonly CAPTURE_QUALITY_DEFAULTS = { maxWidth: 3840, jpegQuality: 80, fps: 3 };
 
     public getCaptureQuality(): { maxWidth: number; jpegQuality: number; fps: number } {
         const stored = localStorage.getItem(this.CAPTURE_QUALITY_KEY);

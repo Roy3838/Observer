@@ -1172,7 +1172,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({ isDarkMode = false, onToggleD
               </div>
             </div>
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-3">
-              Higher values are sharper but use more CPU. Changes apply the next time screen capture starts — toggle the screen sensor off and on to re-tune. Defaults: 1280 / 55 / 10.
+              Higher values are sharper but use more CPU. Changes apply the next time screen capture starts — toggle the screen sensor off and on to re-tune. Defaults: 3840 / 80 / 3.
             </p>
           </Section>
         </>
