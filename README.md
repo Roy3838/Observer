@@ -14,7 +14,7 @@ Monitoring anything on screen with decision models.
 
 It works with Claude Code, OpenCode, Codex, OpenClaw, Hermes or any MCP client.
 
-<img src="./assets/demo.gif" alt="Sped-up recording: Claude Code waits for a Colab training with Observer, wakes up when it crashes, lowers the batch size in the notebook and sends a Telegram" />
+<img src="./assets/demo.gif" alt="Sped-up recording: Claude Code waits for a Colab training with Observer and wakes up to fix it when it crashes" />
 
 ## Install
 
