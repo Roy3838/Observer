@@ -6,9 +6,9 @@
 
 **Your agent shouldn't burn tokens waiting.**
 
-Agents normally wait by sleeping and checking again. On tasks of up to 40 minutes, that cost GPT-5.4 agents [a median of $4.65 per task](https://arxiv.org/abs/2606.05342).
+It cost your agent [a median of $4.65](https://arxiv.org/abs/2606.05342). For just a 40 minute task.
 
-Observer fixes this for free, monitoring anything on screen with decision models.
+Observer makes this free, monitoring anything on screen with decision models.
 
 It works with Claude Code, OpenCode, Codex, OpenClaw, Hermes or any MCP client.
 
