@@ -6,7 +6,7 @@
 
 **Your agent shouldn't burn tokens waiting.**
 
-It cost [a median of $4.65](https://arxiv.org/abs/2606.05342) for an agent to monitor a 40 minute task. Observer does it for free. 
+It costs [a median of $4.65](https://arxiv.org/abs/2606.05342) for an agent to monitor a 40 minute task. Observer does it for free. 
 
 Monitoring anything on screen with decision models.
 
