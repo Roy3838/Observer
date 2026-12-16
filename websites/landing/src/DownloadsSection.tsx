@@ -38,11 +38,11 @@ const BrowserIcon = ({ className = "w-6 h-6" }: { className?: string }) => (
 type Platform = 'windows' | 'macos' | 'linux' | 'mobile' | 'browser';
 
 const platforms: { id: Platform; label: string; icon: React.ReactNode }[] = [
-  { id: 'windows', label: 'Windows', icon: <WindowsIcon className="w-8 h-8" /> },
-  { id: 'macos', label: 'macOS', icon: <AppleIcon className="w-8 h-8" /> },
-  { id: 'linux', label: 'Linux', icon: <LinuxIcon className="w-8 h-8" /> },
-  { id: 'mobile', label: 'Mobile', icon: <MobileIcon className="w-8 h-8" /> },
-  { id: 'browser', label: 'Browser', icon: <BrowserIcon className="w-8 h-8" /> },
+  { id: 'windows', label: 'Windows', icon: <WindowsIcon className="w-4 h-4" /> },
+  { id: 'macos', label: 'macOS', icon: <AppleIcon className="w-4 h-4" /> },
+  { id: 'linux', label: 'Linux', icon: <LinuxIcon className="w-4 h-4" /> },
+  { id: 'mobile', label: 'Mobile', icon: <MobileIcon className="w-4 h-4" /> },
+  { id: 'browser', label: 'Browser', icon: <BrowserIcon className="w-4 h-4" /> },
 ];
 
 // Copy button with feedback
@@ -58,18 +58,18 @@ const CopyButton = ({ text }: { text: string }) => {
   return (
     <button
       onClick={handleCopy}
-      className="p-2 text-gray-500 hover:text-white transition-colors"
+      className="p-2 text-neutral-400 hover:text-neutral-900 transition-colors"
       title="Copy to clipboard"
     >
-      {copied ? <Check className="w-4 h-4 text-green-400" /> : <Copy className="w-4 h-4" />}
+      {copied ? <Check className="w-4 h-4 text-neutral-900" /> : <Copy className="w-4 h-4" />}
     </button>
   );
 };
 
 // Command block with copy functionality
 const CommandBlock = ({ command }: { command: string }) => (
-  <div className="flex items-center justify-between bg-[#1a1f2e] rounded-lg px-4 py-3 font-mono text-sm text-gray-300 border border-white/10">
-    <code>{command}</code>
+  <div className="flex items-center justify-between gap-3 bg-neutral-100 rounded-2xl pl-5 pr-2.5 py-2 font-mono text-xs sm:text-sm">
+    <code className="min-w-0 overflow-x-auto whitespace-nowrap [scrollbar-width:none]">{command}</code>
     <CopyButton text={command} />
   </div>
 );
@@ -90,12 +90,12 @@ const DownloadButton = ({
     onClick={onClick}
     disabled={disabled}
     className={`
-      px-6 py-3 rounded-full font-medium transition-all
+      px-6 py-3 rounded-full transition-colors
       ${disabled
-        ? 'bg-white/5 text-gray-600 cursor-not-allowed'
+        ? 'bg-neutral-100 text-neutral-400 cursor-not-allowed'
         : primary
-          ? 'bg-white text-gray-900 hover:bg-gray-100'
-          : 'bg-white/10 text-white hover:bg-white/20'
+          ? 'bg-neutral-900 text-white hover:bg-neutral-700'
+          : 'border border-neutral-300 hover:border-neutral-900'
       }
     `}
   >
@@ -149,7 +149,7 @@ const DownloadsSection = () => {
                 Download .msi
               </DownloadButton>
             </div>
-            <p className="text-sm text-gray-500">Windows 10 or later</p>
+            <p className="text-sm text-neutral-500">Windows 10 or later</p>
           </div>
         );
 
@@ -164,7 +164,7 @@ const DownloadsSection = () => {
                 Download for Intel
               </DownloadButton>
             </div>
-            <p className="text-sm text-gray-500">macOS 11 Big Sur or later</p>
+            <p className="text-sm text-neutral-500">macOS 11 Big Sur or later</p>
           </div>
         );
 
@@ -178,7 +178,7 @@ const DownloadsSection = () => {
                 <DownloadButton primary onClick={() => downloadFile(urls.deb)}>
                   Download .deb
                 </DownloadButton>
-                <p className="text-xs text-gray-500 text-center">
+                <p className="text-xs text-neutral-500 text-center">
                   Debian · Ubuntu · Mint · Pop!_OS
                 </p>
               </div>
@@ -188,7 +188,7 @@ const DownloadsSection = () => {
                 <DownloadButton primary onClick={() => downloadFile(urls.rpm)}>
                   Download .rpm
                 </DownloadButton>
-                <p className="text-xs text-gray-500 text-center">
+                <p className="text-xs text-neutral-500 text-center">
                   Fedora · openSUSE · RHEL · CentOS
                 </p>
               </div>
@@ -198,15 +198,15 @@ const DownloadsSection = () => {
                 <DownloadButton onClick={() => downloadFile(urls.appImage)}>
                   Download .AppImage
                 </DownloadButton>
-                <p className="text-xs text-gray-500 text-center">
+                <p className="text-xs text-neutral-500 text-center">
                   Works on any distro
                 </p>
               </div>
             </div>
 
             {/* AUR Section */}
-            <div className="w-full border-t border-white/10 pt-6">
-              <p className="text-sm text-gray-400 text-center mb-3">
+            <div className="w-full pt-2">
+              <p className="text-sm text-neutral-500 text-center mb-3">
                 Arch Linux · Manjaro · EndeavourOS · CachyOS
               </p>
               <CommandBlock command="git clone https://aur.archlinux.org/observer-ai.git && cd observer-ai && makepkg -si" />
@@ -225,14 +225,14 @@ const DownloadsSection = () => {
                 Download for Android
               </DownloadButton>
             </div>
-            <p className="text-sm text-gray-500">iOS 15 or later</p>
+            <p className="text-sm text-neutral-500">iOS 15 or later</p>
           </div>
         );
 
       case 'browser':
         return (
           <div className="flex flex-col items-center gap-4">
-            <p className="text-gray-400 text-center max-w-md">
+            <p className="text-neutral-500 text-center max-w-md">
               Works in any modern browser. No installation required.
             </p>
             <DownloadButton primary onClick={() => openExternal(urls.web)}>
@@ -247,83 +247,40 @@ const DownloadsSection = () => {
   };
 
   return (
-    <section className="py-24 md:py-32 bg-[#0D1321]" id="downloads">
+    <section className="py-20 md:py-32" id="downloads">
       <div className="container mx-auto px-6">
         <div className="text-center mb-12">
-          <h2 className="text-3xl md:text-4xl font-bold text-white mb-2">
+          <h2 className="text-3xl md:text-[2.75rem] font-medium tracking-[-0.035em] leading-[1.1] mb-3">
             Download Observer
           </h2>
           {version && (
-            <p className="text-sm text-gray-500">v{version}</p>
+            <p className="text-sm text-neutral-500">v{version}</p>
           )}
         </div>
 
-        {/* Platform Tabs */}
+        {/* Platform tabs */}
         <div className="flex justify-center mb-10">
-          {/* Desktop: single row */}
-          <div className="hidden md:inline-flex gap-1 p-1.5 bg-white/5 rounded-2xl border border-white/10">
+          <div role="tablist" aria-label="Platform" className="inline-flex p-1 bg-neutral-100 rounded-full text-sm sm:text-base">
             {platforms.map((platform) => (
               <button
                 key={platform.id}
+                role="tab"
+                aria-selected={activePlatform === platform.id}
                 onClick={() => setActivePlatform(platform.id)}
-                className={`
-                  flex flex-col items-center gap-2 px-6 py-4 rounded-xl transition-all
-                  ${activePlatform === platform.id
-                    ? 'bg-white/10 text-white'
-                    : 'text-gray-500 hover:text-gray-300 hover:bg-white/5'
-                  }
-                `}
+                className={`flex items-center gap-2 px-2.5 sm:px-5 py-2 rounded-full transition-colors ${activePlatform === platform.id
+                  ? 'bg-white text-neutral-900 shadow-[0_1px_3px_rgba(0,0,0,0.12)]'
+                  : 'text-neutral-500 hover:text-neutral-900'}`}
               >
-                {platform.icon}
-                <span className="text-sm font-medium">{platform.label}</span>
+                <span className="hidden sm:inline">{platform.icon}</span>
+                {platform.label}
               </button>
             ))}
-          </div>
-
-          {/* Mobile: two rows */}
-          <div className="md:hidden flex flex-col gap-1 p-1.5 bg-white/5 rounded-2xl border border-white/10">
-            <div className="flex gap-1">
-              {platforms.slice(0, 3).map((platform) => (
-                <button
-                  key={platform.id}
-                  onClick={() => setActivePlatform(platform.id)}
-                  className={`
-                    flex flex-col items-center gap-2 px-4 py-3 rounded-xl transition-all
-                    ${activePlatform === platform.id
-                      ? 'bg-white/10 text-white'
-                      : 'text-gray-500 hover:text-gray-300 hover:bg-white/5'
-                    }
-                  `}
-                >
-                  {platform.icon}
-                  <span className="text-xs font-medium">{platform.label}</span>
-                </button>
-              ))}
-            </div>
-            <div className="flex gap-1 justify-center">
-              {platforms.slice(3).map((platform) => (
-                <button
-                  key={platform.id}
-                  onClick={() => setActivePlatform(platform.id)}
-                  className={`
-                    flex flex-col items-center gap-2 px-4 py-3 rounded-xl transition-all
-                    ${activePlatform === platform.id
-                      ? 'bg-white/10 text-white'
-                      : 'text-gray-500 hover:text-gray-300 hover:bg-white/5'
-                    }
-                  `}
-                >
-                  {platform.icon}
-                  <span className="text-xs font-medium">{platform.label}</span>
-                </button>
-              ))}
-            </div>
           </div>
         </div>
 
         {/* Content Panel */}
         <div className="flex justify-center">
-          <div className="min-h-[200px] flex items-center justify-center w-full">
+          <div className="min-h-[130px] flex items-start justify-center w-full">
             {renderContent()}
           </div>
         </div>

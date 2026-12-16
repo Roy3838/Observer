@@ -5,9 +5,9 @@ const PrivacyPolicy = () => {
   return (
     <div className="min-h-screen bg-white">
       {/* Header */}
-      <header className="bg-gray-900 text-white py-6">
+      <header className="py-6">
         <div className="container mx-auto px-6">
-          <Link to="/" className="flex items-center space-x-2 text-gray-300 hover:text-white transition w-fit">
+          <Link to="/" className="flex items-center space-x-2 text-neutral-500 hover:text-neutral-900 transition w-fit">
             <ArrowLeft className="w-5 h-5" />
             <span>Back to Home</span>
           </Link>
@@ -18,7 +18,7 @@ const PrivacyPolicy = () => {
       <main className="py-16">
         <div className="container mx-auto px-6 max-w-4xl">
           <h1 className="text-4xl font-bold mb-4 text-black">Privacy Policy</h1>
-          <p className="text-black mb-8">Last updated: October 2026</p>
+          <p className="text-black mb-8">Last updated: November 2026</p>
 
           <div className="space-y-6 text-gray-700">
             {/* Privacy-First Option */}
@@ -113,8 +113,16 @@ const PrivacyPolicy = () => {
             </p>
             <ul className="list-disc pl-6 space-y-2 mb-3">
               <li>
-                <strong>Google AI Studio (Gemini API)</strong> — We use the paid API tier, which does not use your data for model training.{' '}
-                <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">Privacy Policy</a>
+                <strong>Meta (Muse Spark via the Meta Model API)</strong> — Powers the agent creator. We use the standard tier, not the discounted "Contributor" tier, so your prompts and responses are not used to train Meta's models.{' '}
+                <a href="https://www.facebook.com/privacy/policy/" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">Privacy Policy</a>
+              </li>
+              <li>
+                <strong>Cloudflare Workers AI</strong> — Does not use your prompts or outputs to train models, and does not store them by default.{' '}
+                <a href="https://developers.cloudflare.com/workers-ai/platform/data-usage/" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">Data Usage</a>
+              </li>
+              <li>
+                <strong>Anthropic</strong> — Used for some automated features. Under Anthropic's commercial terms, API inputs and outputs are not used for model training.{' '}
+                <a href="https://www.anthropic.com/legal/privacy" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">Privacy Policy</a>
               </li>
               <li>
                 <strong>Fireworks.ai</strong> — Explicitly commits to zero data retention for prompts and does not use your data for training without opt-in.{' '}
@@ -241,8 +249,8 @@ const PrivacyPolicy = () => {
       </main>
 
       {/* Footer */}
-      <footer className="bg-gray-900 text-white py-8">
-        <div className="container mx-auto px-6 text-center text-gray-400">
+      <footer className="py-8">
+        <div className="container mx-auto px-6 text-center text-sm text-neutral-500">
           <p>&copy; 2026 Observer AI. Open source and community driven.</p>
         </div>
       </footer>

@@ -2,11 +2,9 @@
 @tailwind components;
 @tailwind utilities;
 
-@import url('https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;500&display=swap');
-
 :root {
-  --color-bg: #0D1321;
-  --color-text-primary: #F5F5F5;
+  --color-bg: #FFFFFF;
+  --color-text-primary: #171717;
   --color-text-secondary: #8899A6;
   --color-text-tertiary: #5C6975;
   --color-border: rgba(255, 255, 255, 0.08);

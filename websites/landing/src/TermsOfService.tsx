@@ -3,11 +3,11 @@ import { Link } from 'react-router-dom';
 
 const TermsOfService = () => {
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-white">
       {/* Header */}
-      <header className="bg-gray-900 text-white py-6">
+      <header className="py-6">
         <div className="container mx-auto px-6">
-          <Link to="/" className="flex items-center space-x-2 text-gray-300 hover:text-white transition w-fit">
+          <Link to="/" className="flex items-center space-x-2 text-neutral-500 hover:text-neutral-900 transition w-fit">
             <ArrowLeft className="w-5 h-5" />
             <span>Back to Home</span>
           </Link>
@@ -322,8 +322,8 @@ const TermsOfService = () => {
       </main>
 
       {/* Footer */}
-      <footer className="bg-gray-900 text-white py-8">
-        <div className="container mx-auto px-6 text-center text-gray-400">
+      <footer className="py-8">
+        <div className="container mx-auto px-6 text-center text-sm text-neutral-500">
           <p>&copy; 2026 Observer AI. Open source and community driven.</p>
         </div>
       </footer>
