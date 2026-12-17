@@ -6,6 +6,8 @@
 // lists the user's micro-agents in both states so they never have to open the My Agents grid
 // just to see what exists and what's running.
 //
+// While the MCP switch is on, MCPModeView replaces all of that: no chat, only the live cards.
+//
 // The My Agents tab (grid, GetStarted, MCPPanel, minimize system) is untouched by this file.
 
 import React, { useMemo } from 'react';
@@ -14,6 +16,7 @@ import type { CompleteAgent } from '@utils/agent_database';
 import { useMCPContext } from '../../mcp/MCPContext';
 import MCP from '@components/AICreator/MCP';
 import ObserverHero from './ObserverHero';
+import MCPModeView from './MCPModeView';
 import AgentsFooter from './AgentsFooter';
 import TutorialDemoBanner from './TutorialDemoBanner';
 import { AgentLiveStateProvider } from './AgentLiveStateContext';
@@ -51,7 +54,6 @@ interface ObserverTabProps {
   onToggleAgent: (agentId: string, isCurrentlyRunning: boolean) => void;
   onOpenMicroAgents?: () => void;
   onShowTutorial?: () => void;
-  onOpenSettings?: () => void;
 }
 
 const ObserverTab: React.FC<ObserverTabProps> = ({
@@ -68,10 +70,9 @@ const ObserverTab: React.FC<ObserverTabProps> = ({
   onToggleAgent,
   onOpenMicroAgents,
   onShowTutorial,
-  onOpenSettings,
 }) => {
-  const { messages, isRunning } = useMCPContext();
-  // A live agent (e.g. one an MCP client started) keeps the chat view up, so its card shows.
+  const { messages, isRunning, mcpOn } = useMCPContext();
+  // A live agent (e.g. one started from the Micro Agents tab) keeps the chat view up, so its card shows.
   const hasLiveAgents = runningAgents.size > 0 || startingAgents.size > 0;
   const isEmpty = messages.length === 0 && !isRunning && !hasLiveAgents;
 
@@ -81,8 +82,16 @@ const ObserverTab: React.FC<ObserverTabProps> = ({
         {/* Mobile: the status window (Run in Background) shows these same agents. */}
         {isMobile() && <StatusPipBridge agents={agents} runningAgents={runningAgents} startingAgents={startingAgents} />}
         <TutorialDemoBanner />
-        {isEmpty ? (
-          <ObserverHero onShowTutorial={onShowTutorial} onOpenSettings={onOpenSettings} />
+        {mcpOn ? (
+          <MCPModeView
+            agents={agents}
+            runningAgents={runningAgents}
+            startingAgents={startingAgents}
+            onToggleAgent={onToggleAgent}
+            onOpenMicroAgents={onOpenMicroAgents}
+          />
+        ) : isEmpty ? (
+          <ObserverHero onShowTutorial={onShowTutorial} />
         ) : (
           <div className="flex-1 min-h-0">
             <MCP
@@ -103,13 +112,15 @@ const ObserverTab: React.FC<ObserverTabProps> = ({
             />
           </div>
         )}
-        <AgentsFooter
-          agents={agents}
-          runningAgents={runningAgents}
-          startingAgents={startingAgents}
-          onToggle={onToggleAgent}
-          onOpenMicroAgents={onOpenMicroAgents}
-        />
+        {!mcpOn && (
+          <AgentsFooter
+            agents={agents}
+            runningAgents={runningAgents}
+            startingAgents={startingAgents}
+            onToggle={onToggleAgent}
+            onOpenMicroAgents={onOpenMicroAgents}
+          />
+        )}
       </div>
     </LiveAgentTracking>
   );

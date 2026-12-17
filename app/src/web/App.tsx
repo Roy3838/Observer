@@ -1373,7 +1373,6 @@ function AppContent() {
             switch — that reset was what made status look stale until the next event fired. */}
         <div className={activeTab !== 'observerChat' ? 'hidden' : 'px-0 md:px-4 h-full'}>
           <ObserverTab
-            onOpenSettings={() => setActiveTab('settings')}
             getToken={getToken}
             isAuthenticated={isAuthenticated}
             isUsingObServer={isUsingObServer}

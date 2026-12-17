@@ -202,7 +202,8 @@ const PersistentSidebar: React.FC<PersistentSidebarProps> = ({
                   const isModels = item.id === 'models';
 
                   if (item.id === 'observerChat') {
-                    const open = chatsOpen || isActive;
+                    // MCP mode has no chat, so no past conversations either.
+                    const open = !mcpOn && (chatsOpen || isActive);
                     return (
                       <li key={item.id}>
                         <div
@@ -217,21 +218,27 @@ const PersistentSidebar: React.FC<PersistentSidebarProps> = ({
                             <IconComponent className="w-5 h-5 flex-shrink-0" />
                             <span className="ml-3 text-sm font-medium flex-1 text-left">{item.label}</span>
                           </button>
-                          <button
-                            onClick={() => setChatsOpen(!open)}
-                            aria-expanded={open}
-                            title="Past conversations"
-                            className="px-3 py-2.5"
-                          >
-                            <ChevronRight className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${open ? 'rotate-90' : ''}`} />
-                          </button>
+                          {mcpOn ? (
+                            <span className="mr-3 px-1.5 py-px rounded-full border border-blue-400/50 text-[11px] font-semibold text-blue-200" title="MCP mode is on">
+                              MCP
+                            </span>
+                          ) : (
+                            <button
+                              onClick={() => setChatsOpen(!open)}
+                              aria-expanded={open}
+                              title="Past conversations"
+                              className="px-3 py-2.5"
+                            >
+                              <ChevronRight className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${open ? 'rotate-90' : ''}`} />
+                            </button>
+                          )}
                         </div>
                         {open && (
                           <ul className="mt-1 ml-5 pl-3 border-l border-gray-700 space-y-0.5">
                             <li className="flex items-center gap-1">
                               <button
                                 onClick={() => { newConversation(); handleTabClick('observerChat'); }}
-                                disabled={isRunning || mcpOn}
+                                disabled={isRunning}
                                 className="flex-1 min-w-0 flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm text-gray-400 hover:bg-gray-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                               >
                                 <Plus className="w-4 h-4 flex-shrink-0" />
