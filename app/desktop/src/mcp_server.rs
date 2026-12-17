@@ -345,26 +345,17 @@ fn is_initialize(body: &[u8]) -> bool {
     serde_json::from_slice::<Value>(body).is_ok_and(|message| message["method"] == "initialize")
 }
 
-/// What to paste in a terminal to connect Claude Code to the desktop app, which it launches on
-/// demand. On macOS and Linux it names `observe` by full path: ~/.local/bin (where
-/// install_cli.rs puts it) often isn't on PATH. On Windows the app adds it to PATH.
-fn launch_command() -> String {
-    let observe = match std::env::var("HOME") {
+/// How a harness runs the CLI (`<this> mcp`), as typed in a terminal. On macOS and Linux it's the
+/// full path: ~/.local/bin (where install_cli.rs puts it) often isn't on PATH. On Windows the app
+/// adds it to PATH.
+fn observe_command() -> String {
+    match std::env::var("HOME") {
         Ok(home) if cfg!(unix) => {
             let path = format!("{}/.local/bin/observe", home);
             if path.contains(' ') { format!("\"{}\"", path) } else { path }
         }
         _ => "observe".to_string(),
-    };
-    format!("claude mcp add observer -- {} mcp", observe)
-}
-
-/// What to paste in a terminal to connect Claude Code over HTTP, token included. Needs Observer open.
-fn connect_command(host: &str, token: &str) -> String {
-    format!(
-        "claude mcp add --transport http observer http://{}:{}/mcp --header \"Authorization: Bearer {}\"",
-        host, PORT, token
-    )
+    }
 }
 
 /// This device's address on its local network: the source address of the default route
@@ -477,27 +468,30 @@ pub fn set_mcp_enabled(link: TauriState<'_, Arc<PageLink>>, enabled: bool) {
     link.set_enabled(enabled);
 }
 
-/// What Settings offers to copy. `launch` is desktop only: a phone has no CLI.
+/// What the page builds its connect commands from (McpConnect.tsx). `observe` is desktop only: a
+/// phone has no CLI.
 #[derive(Serialize)]
-pub struct ConnectCommands {
-    launch: Option<String>,
-    http: String,
+pub struct ConnectInfo {
+    observe: Option<String>,
+    url: String,
+    token: String,
 }
 
-/// Settings' "copy connect command" buttons. On mobile the HTTP one names the Wi-Fi address,
-/// read each time Settings opens since it changes from network to network.
+/// For the connect commands the page offers to copy. On mobile the URL has the Wi-Fi address,
+/// read on each call since it changes from network to network.
 #[tauri::command]
-pub fn get_mcp_connect_command(link: TauriState<'_, Arc<PageLink>>) -> ConnectCommands {
+pub fn get_mcp_connect_info(link: TauriState<'_, Arc<PageLink>>) -> ConnectInfo {
     let host = match (link.lan, lan_address()) {
         (true, Some(ip)) => ip.to_string(),
         (true, None) => "<this phone's Wi-Fi address>".into(),
         (false, _) => "127.0.0.1".into(),
     };
-    ConnectCommands {
+    ConnectInfo {
         // `observe mcp` (cli/src/mcp.rs) answers while Observer is closed, launches it on
         // `open_observer`, and reads the token itself.
-        launch: (!link.lan).then(launch_command),
-        http: connect_command(&host, &link.token.lock().unwrap()),
+        observe: (!link.lan).then(observe_command),
+        url: format!("http://{}:{}/mcp", host, PORT),
+        token: link.token.lock().unwrap().clone(),
     }
 }
 

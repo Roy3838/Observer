@@ -6,12 +6,10 @@
 // (wait_for deletes its agent when it fires).
 
 import React, { useEffect, useState } from 'react';
-import { Check, Copy } from 'lucide-react';
-import { invoke } from '@tauri-apps/api/core';
 import type { CompleteAgent } from '@utils/agent_database';
 import { StreamManager, type StreamState } from '@utils/streamManager';
-import { Logger } from '@utils/logging';
 import { setMcpOn } from '../../mcp/mcpSwitch';
+import { McpConnect } from '../McpConnect';
 import AgentLiveCard from './AgentLiveCard';
 
 const noop = () => {};
@@ -25,53 +23,6 @@ const TurnOffButton: React.FC = () => (
     Turn off MCP
   </button>
 );
-
-/** The command that connects Claude Code: the one that opens Observer when needed, where there is one. */
-const ConnectCommand: React.FC = () => {
-  const [command, setCommand] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    invoke<{ launch: string | null; http: string }>('get_mcp_connect_command')
-      .then(({ launch, http }) => setCommand(launch ?? http))
-      .catch(error => Logger.error('MCP', `Couldn't load the connect command: ${error instanceof Error ? error.message : String(error)}`));
-  }, []);
-
-  useEffect(() => {
-    if (!copied) return;
-    const id = setTimeout(() => setCopied(false), 2000);
-    return () => clearTimeout(id);
-  }, [copied]);
-
-  const copy = async () => {
-    if (!command) return;
-    try {
-      await navigator.clipboard.writeText(command);
-      setCopied(true);
-    } catch (error) {
-      Logger.error('MCP', `Couldn't copy the connect command: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  };
-
-  if (!command) return null;
-  return (
-    <div className="mt-8 w-full text-left">
-      <p className="mb-1.5 text-xs text-gray-500">Connect Claude Code</p>
-      <div className="flex items-center gap-1 rounded-lg bg-gray-100 pl-3.5 pr-1 py-1">
-        <code className="flex-1 min-w-0 truncate select-all font-mono text-xs text-gray-700" title={command}>{command}</code>
-        <button
-          type="button"
-          onClick={copy}
-          title={copied ? 'Copied' : 'Copy command'}
-          aria-label="Copy MCP connect command"
-          className="p-2.5 rounded-lg text-gray-500 hover:text-gray-800 hover:bg-gray-200 transition-colors flex-shrink-0"
-        >
-          {copied ? <Check className="h-4 w-4 text-green-600" /> : <Copy className="h-4 w-4" />}
-        </button>
-      </div>
-    </div>
-  );
-};
 
 interface MCPModeViewProps {
   agents: CompleteAgent[];
@@ -102,7 +53,10 @@ const MCPModeView: React.FC<MCPModeViewProps> = ({ agents, runningAgents, starti
           <p className="mt-6 w-full px-5 py-4 rounded-xl border border-gray-200 bg-white text-sm text-gray-800">
             “Wait for my video export to finish, then upload it.”
           </p>
-          <ConnectCommand />
+          <div className="mt-8 w-full text-left">
+            <p className="mb-1.5 text-xs text-gray-500">Connect your agent</p>
+            <McpConnect compact />
+          </div>
           <div className="mt-8"><TurnOffButton /></div>
         </div>
       </div>

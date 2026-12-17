@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Palette, TestTube2, Loader2, FileDown, CheckCircle2, Database, Trash2, Cloud, Server, Cpu, Mic, Monitor, Play, Square, Volume2, Keyboard, Check, Copy, AlertTriangle, Eye, EyeOff, Layers, Move, Maximize2, Zap, ChevronDown, ChevronRight, ScanText, AudioLines, SlidersHorizontal, Sparkles, User, Settings2, ArrowLeft, RefreshCw, Smartphone } from 'lucide-react';
+import { Palette, TestTube2, Loader2, FileDown, CheckCircle2, Database, Trash2, Cloud, Server, Cpu, Mic, Monitor, Play, Square, Volume2, Keyboard, Check, AlertTriangle, Eye, EyeOff, Layers, Move, Maximize2, Zap, ChevronDown, ChevronRight, ScanText, AudioLines, SlidersHorizontal, Sparkles, User, Settings2, ArrowLeft, Smartphone } from 'lucide-react';
 import { SensorSettings } from '../utils/settings';
 import { StreamManager } from '../utils/streamManager';
 import { isDesktop, isIOS, isTauri } from '../utils/platform';
@@ -19,9 +19,8 @@ import ChangeDetectionSettings from './ChangeDetectionSettings';
 import { ObServerTab } from './ObServerTab';
 import UserInfoCard from './settings/UserInfoCard';
 import Switch from './settings/Switch';
+import { McpConnect } from './McpConnect';
 import { setMcpOn } from '../mcp/mcpSwitch';
-import { Logger } from '@utils/logging';
-import { invoke } from '@tauri-apps/api/core';
 import { useMCPContext } from '../mcp/MCPContext';
 
 interface SettingsTabProps {
@@ -132,44 +131,6 @@ const SegmentButton: React.FC<{
 const inputClass = "block w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent disabled:bg-gray-100 dark:disabled:bg-gray-800/50 disabled:cursor-not-allowed";
 const labelClass = "block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5";
 
-const mcpIconButtonClass = "p-2 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-200/70 dark:hover:bg-gray-700 disabled:opacity-40 transition-colors flex-shrink-0";
-
-/** A terminal command to copy; `onRotate` adds a button that replaces the token inside it. */
-const McpCommand: React.FC<{
-  label?: string;
-  command: string | null;
-  copied: boolean;
-  onCopy: () => void;
-  onRotate?: () => void;
-}> = ({ label, command, copied, onCopy, onRotate }) => (
-  <div>
-    {label && <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5">{label}</p>}
-    <div className="flex items-center gap-1 min-w-0 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/60 pl-3.5 pr-1.5 py-1.5">
-      <code className="flex-1 min-w-0 truncate select-all font-mono text-xs text-gray-700 dark:text-gray-300" title={command ?? undefined}>{command ?? '…'}</code>
-      {onRotate && (
-        <button
-          onClick={onRotate}
-          disabled={!command}
-          title="Rotate token: clients using the old one have to reconnect"
-          aria-label="Rotate MCP token"
-          className={mcpIconButtonClass}
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-        </button>
-      )}
-      <button
-        onClick={onCopy}
-        disabled={!command}
-        title={copied ? 'Copied' : 'Copy command'}
-        aria-label="Copy MCP connect command"
-        className={mcpIconButtonClass}
-      >
-        {copied ? <Check className="h-3.5 w-3.5 text-green-500" /> : <Copy className="h-3.5 w-3.5" />}
-      </button>
-    </div>
-  </div>
-);
-
 /** iOS: opens the status window (PiP) that keeps Observer alive, so an MCP client can reach it
  *  while the user is in another app. Same window as ask_user_info kind='background'. */
 const RunInBackgroundButton: React.FC = () => {
@@ -215,34 +176,6 @@ const RunInBackgroundButton: React.FC = () => {
 
 const SettingsTab: React.FC<SettingsTabProps> = ({ isDarkMode = false, onToggleDarkMode, onOpenAccount, initialView = 'main' }) => {
   const { mcpOn } = useMCPContext();
-  // `launch` (desktop): the harness starts Observer when it needs it. `http`: only while Observer is open.
-  const [mcpCommands, setMcpCommands] = useState<{ launch: string | null; http: string } | null>(null);
-  const [mcpCopied, setMcpCopied] = useState<'launch' | 'http' | null>(null);
-  const loadMcpCommands = () => invoke<{ launch: string | null; http: string }>('get_mcp_connect_command')
-    .then(setMcpCommands)
-    .catch(error => Logger.error('MCP', `Couldn't load the connect command: ${error instanceof Error ? error.message : String(error)}`));
-  useEffect(() => {
-    if (isTauri()) loadMcpCommands();
-  }, []);
-  const copyMcpCommand = async (which: 'launch' | 'http') => {
-    const command = mcpCommands?.[which];
-    if (!command) return;
-    try {
-      await navigator.clipboard.writeText(command);
-      setMcpCopied(which);
-      setTimeout(() => setMcpCopied(null), 2000);
-    } catch (error) {
-      Logger.error('MCP', `Couldn't copy the connect command: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  };
-  const rotateMcpToken = async () => {
-    try {
-      await invoke('rotate_mcp_token');
-      await loadMcpCommands();
-    } catch (error) {
-      Logger.error('MCP', `Couldn't rotate the token: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  };
 
   const [view, setView] = useState<SettingsView>(initialView);
   useEffect(() => { setView(initialView); }, [initialView]);
@@ -787,21 +720,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({ isDarkMode = false, onToggleD
             badge={<Switch checked={mcpOn} onChange={() => setMcpOn(!mcpOn)} label="Toggle MCP" />}
           >
             <div className="space-y-4">
-              {mcpCommands?.launch && (
-                <McpCommand
-                  label="Opens Observer when needed (recommended)"
-                  command={mcpCommands.launch}
-                  copied={mcpCopied === 'launch'}
-                  onCopy={() => copyMcpCommand('launch')}
-                />
-              )}
-              <McpCommand
-                label={mcpCommands?.launch ? 'Only while Observer is open' : undefined}
-                command={mcpCommands?.http ?? null}
-                copied={mcpCopied === 'http'}
-                onCopy={() => copyMcpCommand('http')}
-                onRotate={rotateMcpToken}
-              />
+              <McpConnect />
               {isIOS() && isStatusPipSupported() && <RunInBackgroundButton />}
             </div>
           </Section>
