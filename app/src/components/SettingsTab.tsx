@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Palette, TestTube2, Loader2, FileDown, CheckCircle2, Database, Trash2, Cloud, Server, Cpu, Mic, Monitor, Play, Square, Volume2, Keyboard, Check, AlertTriangle, Eye, EyeOff, Layers, Move, Maximize2, Zap, ChevronDown, ChevronRight, ScanText, AudioLines, SlidersHorizontal, Sparkles, User, Settings2, ArrowLeft, Smartphone } from 'lucide-react';
+import { Palette, TestTube2, Loader2, FileDown, CheckCircle2, Database, Trash2, Cloud, Server, Cpu, Mic, Monitor, Play, Square, Volume2, Keyboard, Check, AlertTriangle, Eye, EyeOff, Layers, Move, Maximize2, Zap, ChevronDown, ChevronRight, ScanText, AudioLines, SlidersHorizontal, Sparkles, User, Settings2, ArrowLeft } from 'lucide-react';
 import { SensorSettings } from '../utils/settings';
 import { StreamManager } from '../utils/streamManager';
 import { isDesktop, isIOS, isTauri } from '../utils/platform';
-import { isStatusPipActive, isStatusPipSupported, onStatusPipChange, prepareStatusPip, startStatusPip, stopStatusPip } from '../utils/statusPip';
 
 // Whisper imports
 import { WhisperModelManager } from '../utils/whisper/WhisperModelManager';
@@ -20,6 +19,7 @@ import { ObServerTab } from './ObServerTab';
 import UserInfoCard from './settings/UserInfoCard';
 import Switch from './settings/Switch';
 import { McpConnect } from './McpConnect';
+import RunInBackgroundButton from './RunInBackgroundButton';
 import { setMcpOn } from '../mcp/mcpSwitch';
 import { useMCPContext } from '../mcp/MCPContext';
 
@@ -130,49 +130,6 @@ const SegmentButton: React.FC<{
 
 const inputClass = "block w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent disabled:bg-gray-100 dark:disabled:bg-gray-800/50 disabled:cursor-not-allowed";
 const labelClass = "block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5";
-
-/** iOS: opens the status window (PiP) that keeps Observer alive, so an MCP client can reach it
- *  while the user is in another app. Same window as ask_user_info kind='background'. */
-const RunInBackgroundButton: React.FC = () => {
-  const [active, setActive] = useState(isStatusPipActive);
-  const [error, setError] = useState<string | null>(null);
-
-  // The window's video has to be loaded before the tap that opens it.
-  useEffect(() => {
-    prepareStatusPip();
-    setActive(isStatusPipActive());
-    return onStatusPipChange(setActive);
-  }, []);
-
-  // No await before startStatusPip(): PiP only opens from the tap itself.
-  const toggle = () => {
-    setError(null);
-    if (active) {
-      stopStatusPip().catch(() => setError("Couldn't close the window. Try again."));
-    } else {
-      startStatusPip().catch(() => setError("Couldn't open the window. Try again."));
-    }
-  };
-
-  return (
-    <div>
-      <button
-        onClick={toggle}
-        className={`w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border text-sm font-medium transition-colors ${
-          active
-            ? 'border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-950/40 text-green-700 dark:text-green-300'
-            : 'border-transparent bg-purple-600 hover:bg-purple-700 text-white'
-        }`}
-      >
-        {active
-          ? <span className="h-2 w-2 rounded-full bg-green-500 animate-pulse" />
-          : <Smartphone className="h-4 w-4" />}
-        {active ? 'Running in background (tap to stop)' : 'Run in Background'}
-      </button>
-      {error && <p className="mt-2 text-xs text-red-500">{error}</p>}
-    </div>
-  );
-};
 
 const SettingsTab: React.FC<SettingsTabProps> = ({ isDarkMode = false, onToggleDarkMode, onOpenAccount, initialView = 'main' }) => {
   const { mcpOn } = useMCPContext();
@@ -721,7 +678,7 @@ const SettingsTab: React.FC<SettingsTabProps> = ({ isDarkMode = false, onToggleD
           >
             <div className="space-y-4">
               <McpConnect />
-              {isIOS() && isStatusPipSupported() && <RunInBackgroundButton />}
+              {isIOS() && <RunInBackgroundButton />}
             </div>
           </Section>
         )}

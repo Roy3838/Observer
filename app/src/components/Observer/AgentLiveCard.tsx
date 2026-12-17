@@ -69,9 +69,10 @@ interface AgentLiveCardProps {
    *  (preview height, then 12px of header). 0 = full card. */
   collapse?: number;
   collapseTotal?: number;
+  showBackgroundButton?: boolean;
 }
 
-const AgentLiveCard: React.FC<AgentLiveCardProps> = ({ agent, isRunning, isStarting, streams, onToggle, onSelectAgent, pinned, unfolded, onUnfold, collapse = 0, collapseTotal = 1 }) => {
+const AgentLiveCard: React.FC<AgentLiveCardProps> = ({ agent, isRunning, isStarting, streams, onToggle, onSelectAgent, pinned, unfolded, onUnfold, collapse = 0, collapseTotal = 1, showBackgroundButton }) => {
   const { liveStatus, lastWord, progress, durationMs, isSleeping, sleepRemainingMs, isOverrun } = useAgentLiveStateFor(agent.id);
   const tutorial = useTutorialFlow();
   useEffect(() => {
@@ -183,7 +184,7 @@ const AgentLiveCard: React.FC<AgentLiveCardProps> = ({ agent, isRunning, isStart
           className={`min-h-0 ${collapsing ? 'overflow-hidden' : folded ? 'overflow-hidden invisible' : pinned ? 'max-h-[40vh] overflow-y-auto overscroll-contain' : 'overflow-hidden'}`}
         >
           <div className="px-4 pt-3">
-            <SensorPreviewPanel agentId={agent.id} streams={streams} systemPrompt={agent.system_prompt} />
+            <SensorPreviewPanel agentId={agent.id} streams={streams} systemPrompt={agent.system_prompt} showBackgroundButton={showBackgroundButton} />
           </div>
         </div>
       </div>
