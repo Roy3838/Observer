@@ -722,6 +722,263 @@ function createToolHighlightExtension(toolCalls: ToolCall[], onToolClick: (call:
   return [toolDecorations, clickHandler];
 }
 
+// Helper: Decode standard JS escape sequences inside string/template literals
+function decodeStringEscapes(raw: string): string {
+  return raw.replace(
+    /\\(\\|"|'|`|\$|n|r|t|b|f|v|0|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|u\{[0-9a-fA-F]+\}|.)/g,
+    (_match, seq: string) => {
+      switch (seq) {
+        case '\\': return '\\';
+        case '"': return '"';
+        case "'": return "'";
+        case '`': return '`';
+        case '$': return '$';
+        case 'n': return '\n';
+        case 'r': return '\r';
+        case 't': return '\t';
+        case 'b': return '\b';
+        case 'f': return '\f';
+        case 'v': return '\v';
+        case '0': return '\0';
+        default:
+          if (seq.startsWith('x') || (seq.startsWith('u') && !seq.startsWith('u{'))) {
+            return String.fromCharCode(parseInt(seq.slice(1), 16));
+          }
+          if (seq.startsWith('u{')) {
+            const cp = parseInt(seq.slice(2, -1), 16);
+            return cp <= 0x10ffff ? String.fromCodePoint(cp) : _match;
+          }
+          return seq;
+      }
+    }
+  );
+}
+
+// Helper: Look up a flat own key in mockContext (no dotted paths or prototype keys)
+function lookupMockVar(expr: string, context: Record<string, unknown>): unknown {
+  const key = expr.trim();
+  if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key)) {
+    return undefined;
+  }
+  if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+    return undefined;
+  }
+  if (Object.prototype.hasOwnProperty.call(context, key)) {
+    return context[key];
+  }
+  return undefined;
+}
+
+// Helper: Scan a ${...} interpolation starting after "${" and return its expression and next index
+function scanTemplateExpr(text: string, exprStart: number): { expr: string; nextIndex: number } | null {
+  let i = exprStart;
+  let braceDepth = 1;
+  let innerQuote = '';
+  let expr = '';
+
+  while (i < text.length && braceDepth > 0) {
+    const ch = text[i];
+    if (ch === '\\') {
+      expr += text.slice(i, i + 2);
+      i += 2;
+      continue;
+    }
+    if (innerQuote) {
+      if (ch === innerQuote) innerQuote = '';
+    } else if (ch === '"' || ch === "'" || ch === '`') {
+      innerQuote = ch;
+    } else if (ch === '{') {
+      braceDepth++;
+    } else if (ch === '}') {
+      braceDepth--;
+      if (braceDepth === 0) {
+        return { expr, nextIndex: i + 1 };
+      }
+    }
+    expr += ch;
+    i++;
+  }
+  return null;
+}
+
+// Helper: Verify an expression is a single complete quoted/template literal
+function isSingleQuotedLiteral(expr: string, quote: '"' | "'" | '`'): boolean {
+  if (expr.length < 2 || expr[0] !== quote || expr[expr.length - 1] !== quote) {
+    return false;
+  }
+  let i = 1;
+  while (i < expr.length) {
+    const ch = expr[i];
+    if (ch === '\\') {
+      i += 2;
+      continue;
+    }
+    if (quote === '`' && ch === '$' && expr[i + 1] === '{') {
+      const scanned = scanTemplateExpr(expr, i + 2);
+      if (!scanned) return false;
+      i = scanned.nextIndex;
+      continue;
+    }
+    if (ch === quote) {
+      return i === expr.length - 1;
+    }
+    i++;
+  }
+  return false;
+}
+
+// Helper: Split top-level string concatenation on '+' outside quotes and brackets
+function splitTopLevelPlus(expr: string): string[] | null {
+  const parts: string[] = [];
+  let current = '';
+  let inQuote = '';
+  let templateBraceDepth = 0;
+  let depth = 0;
+  let i = 0;
+
+  while (i < expr.length) {
+    const ch = expr[i];
+    if (ch === '\\') {
+      current += expr.slice(i, i + 2);
+      i += 2;
+      continue;
+    }
+    if (inQuote) {
+      current += ch;
+      if (inQuote === '`' && ch === '$' && expr[i + 1] === '{') {
+        current += '{';
+        templateBraceDepth++;
+        i += 2;
+        continue;
+      }
+      if (inQuote === '`' && templateBraceDepth > 0) {
+        if (ch === '{') templateBraceDepth++;
+        else if (ch === '}') templateBraceDepth--;
+        i++;
+        continue;
+      }
+      if (ch === inQuote) {
+        inQuote = '';
+      }
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      inQuote = ch;
+      current += ch;
+      i++;
+      continue;
+    }
+    if (ch === '(' || ch === '[' || ch === '{') {
+      depth++;
+      current += ch;
+      i++;
+      continue;
+    }
+    if (ch === ')' || ch === ']' || ch === '}') {
+      depth--;
+      current += ch;
+      i++;
+      continue;
+    }
+    if (ch === '+' && depth === 0) {
+      const trimmedPart = current.trim();
+      if (!trimmedPart) return null;
+      parts.push(trimmedPart);
+      current = '';
+      i++;
+      continue;
+    }
+    current += ch;
+    i++;
+  }
+
+  if (parts.length === 0) return null;
+  const lastPart = current.trim();
+  if (!lastPart) return null;
+  parts.push(lastPart);
+  return parts;
+}
+
+// Helper: Evaluate a backtick template literal only when every ${...} is a known context key
+function evaluateTemplateLiteral(trimmed: string, context: Record<string, unknown>): string | null {
+  const inner = trimmed.slice(1, -1);
+  let output = '';
+  let literalSegment = '';
+  let i = 0;
+
+  while (i < inner.length) {
+    const ch = inner[i];
+    if (ch === '\\') {
+      literalSegment += inner.slice(i, i + 2);
+      i += 2;
+      continue;
+    }
+    if (ch === '$' && inner[i + 1] === '{') {
+      output += decodeStringEscapes(literalSegment);
+      literalSegment = '';
+      const scanned = scanTemplateExpr(inner, i + 2);
+      if (!scanned) return null;
+      i = scanned.nextIndex;
+      const val = lookupMockVar(scanned.expr, context);
+      if (val === undefined) {
+        return null;
+      }
+      output += String(val);
+      continue;
+    }
+    literalSegment += ch;
+    i++;
+  }
+
+  output += decodeStringEscapes(literalSegment);
+  return output;
+}
+
+function evaluateMockAtom(rawAtom: string, context: Record<string, unknown>): string | null {
+  const trimmed = rawAtom.trim();
+  if (isSingleQuotedLiteral(trimmed, '"') || isSingleQuotedLiteral(trimmed, "'")) {
+    return decodeStringEscapes(trimmed.slice(1, -1));
+  }
+  if (isSingleQuotedLiteral(trimmed, '`')) {
+    return evaluateTemplateLiteral(trimmed, context);
+  }
+  if (/^(?:-?\d+(?:\.\d+)?|true|false|null|undefined)$/.test(trimmed)) {
+    return trimmed;
+  }
+  const resolved = lookupMockVar(trimmed, context);
+  if (resolved !== undefined) {
+    return String(resolved);
+  }
+  return null;
+}
+
+// Helper: Safely evaluate tool argument expressions against flat mockContext without code execution
+function evaluateMockArg(rawArg: string, context: Record<string, unknown>): string {
+  const trimmed = rawArg.trim();
+  const concatParts = splitTopLevelPlus(trimmed);
+  if (concatParts) {
+    const evaluatedParts: string[] = [];
+    for (const part of concatParts) {
+      const resolvedPart = evaluateMockAtom(part, context);
+      if (resolvedPart === null) {
+        return rawArg.replace(/['"]/g, '');
+      }
+      evaluatedParts.push(resolvedPart);
+    }
+    return evaluatedParts.join('');
+  }
+  if (isSingleQuotedLiteral(trimmed, '`')) {
+    const interpolated = evaluateTemplateLiteral(trimmed, context);
+    return interpolated !== null ? interpolated : trimmed;
+  }
+  const single = evaluateMockAtom(trimmed, context);
+  if (single !== null) {
+    return single;
+  }
+  return rawArg.replace(/['"]/g, '');
+}
+
 // Helper: Intelligently format argument based on its content
 function formatArg(value: string): string {
   // Only these specific variables stay unquoted
@@ -1180,47 +1437,6 @@ const ToolsModal: React.FC<ToolsModalProps> = ({ isOpen, onClose, code, agentNam
 
       setBubblePosition({ top, left });
     }
-
-        const lookupMockPath = (expr: string, context: Record<string, unknown>): unknown => {
-      const trimmed = expr.trim();
-      if (!/^[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*$/.test(trimmed)) {
-        return undefined;
-      }
-      let current: unknown = context;
-      for (const part of trimmed.split('.')) {
-        if (part === '__proto__' || part === 'constructor' || part === 'prototype') {
-          return undefined;
-        }
-        if (current !== null && typeof current === 'object' && Object.prototype.hasOwnProperty.call(current, part)) {
-          current = (current as Record<string, unknown>)[part];
-        } else {
-          return undefined;
-        }
-      }
-      return current;
-    };
-
-    const evaluateMockArg = (rawArg: string, context: Record<string, unknown>): string => {
-      const trimmed = rawArg.trim();
-      if (
-        trimmed.length >= 2 &&
-        ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-          (trimmed.startsWith("'") && trimmed.endsWith("'")))
-      ) {
-        return trimmed.slice(1, -1);
-      }
-      if (trimmed.length >= 2 && trimmed.startsWith('`') && trimmed.endsWith('`')) {
-        return trimmed.slice(1, -1).replace(/\$\{([^}]+)\}/g, (_match, expr: string) => {
-          const val = lookupMockPath(expr, context);
-          return val !== undefined ? String(val) : '';
-        });
-      }
-      if (/^(?:-?\d+(?:\.\d+)?|true|false|null|undefined)$/.test(trimmed)) {
-        return trimmed;
-      }
-      const resolved = lookupMockPath(trimmed, context);
-      return resolved !== undefined ? String(resolved) : rawArg.replace(/['"]/g, '');
-    };
 
     // Evaluate only first 2 arguments with mock context (ignore 3rd+ params like images)
     const evaluatedArgs = freshCall.args.slice(0, 2).map(arg => evaluateMockArg(arg, mockContext));
