@@ -9,6 +9,7 @@ const ADD = 'mcp add observer -- observe mcp';
 const HARNESSES = [
   { name: 'Claude Code', bin: 'claude', args: ADD },
   { name: 'Codex', bin: 'codex', args: ADD },
+  { name: 'Copilot', bin: 'copilot', args: ADD },
   { name: 'OpenCode', bin: 'opencode', args: ADD },
   { name: 'OpenClaw', bin: 'openclaw', args: 'mcp add observer --command observe --arg mcp' },
   { name: 'Hermes', bin: 'hermes', args: ADD },
@@ -95,7 +96,7 @@ const HeroInstall = () => {
   }, [index, picked, hover]);
 
   return (
-    <div className="w-full max-w-xl">
+    <div className="w-full max-w-2xl">
       <Choice label="Your system" names={SYSTEMS.map(s => s.name)} index={system} onPick={setSystem} className="mb-2" />
       <div
         onPointerEnter={() => setHover(true)}
